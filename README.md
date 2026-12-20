@@ -4,12 +4,14 @@ Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die
 
 ## Installation
 
-1. Das Installationsarchiv **Matter-Network-Monitor-0.1.0b1.zip** entpacken. Aus diesem oder dem Projektarchiv den Ordner `custom_components/matter_network_monitor` nach `/config/custom_components/matter_network_monitor` kopieren. Die Datei `manifest.json` muss direkt darin liegen. Andere Integrationsordner unverändert lassen.
+1. Für die manuelle Installation über **Code → Download ZIP** den Quellcode herunterladen und entpacken. Aus diesem oder dem Projektarchiv den Ordner `custom_components/matter_network_monitor` nach `/config/custom_components/matter_network_monitor` kopieren. Die Datei `manifest.json` muss direkt darin liegen. Andere Integrationsordner unverändert lassen.
 2. Home Assistant zu einem passenden Zeitpunkt neu starten. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **Matter Network Monitor** suchen und bestätigen.
 3. Unter **Konfigurieren** die Zeitgrenzen festlegen. Benachrichtigungen in Home Assistant sind aktiv. Für Push die gewünschte Aktion der Companion-App auswählen. Bei leerer Liste zuerst die App mit Home Assistant verbinden und prüfen, ob eine Aktion `notify.mobile_app_…` angeboten wird.
 4. Zum Entfernen den Eintrag unter Geräte & Dienste löschen, Karte und Ressource entfernen, dann den kopierten Unterordner löschen und neu starten. Der Eintrag löscht seinen eigenen Verlauf. Die Aufbewahrung im Recorder hängt von dessen Einstellungen ab.
 
-Dieses Repository ist privat. Für die manuelle Installation kannst du auch über Code → Download ZIP den Quellcode herunterladen und daraus nur den Integrationsordner kopieren. Für HACS muss das Repository für die verwendete HACS-Installation lesbar sein.
+Für HACS dieses Repository unter **Benutzerdefinierte Repositories** als **Integration** hinzufügen und bei Bedarf die Vorabversion auswählen. Nach dem Download mit Schritt 2 fortfahren.
+
+`https://github.com/Maverick3008/home-assistant-matter-network-monitor`
 
 ## Dashboard
 
