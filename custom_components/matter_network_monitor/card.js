@@ -4,10 +4,16 @@ class MatterMonitorCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this.hours = 24;
     this.mode = "Alle";
+    this.area = "";
+    this.query = "";
   }
   setConfig(config) {
     this.config = config;
+    this.area = config.area || "";
     this.refs = [];
+  }
+  static getStubConfig() {
+    return { entity: "sensor.matter_network_health" };
   }
   getCardSize() {
     return 8;
@@ -33,6 +39,9 @@ class MatterMonitorCard extends HTMLElement {
   }
   draw() {
     const root = this.shadowRoot;
+    const input =
+      root.activeElement?.type === "search" ? root.activeElement : null;
+    const pos = input?.selectionStart;
     const old = root.querySelector("section")?.scrollTop || 0;
     const opened = new Set(
       [...root.querySelectorAll("details[open]")].map((d) => d.id),
@@ -74,9 +83,42 @@ class MatterMonitorCard extends HTMLElement {
       .line{justify-content:flex-start;padding:4px 0}
     `,
     );
+    add(
+      root,
+      "style",
+      `
+    :host{display:block;max-width:1080px;margin:auto}
+    ha-card{container-type:inline-size;padding:clamp(12px,3vw,26px);--edge:var(--divider-color,#dce5eb);--wash:var(--secondary-background-color,#edf3f6)}
+    header{background:linear-gradient(115deg,#113549,#116361);color:#fff;border-radius:16px;padding:18px 20px}
+    header strong{color:#b0f3df;letter-spacing:-.7px;font-size:28px}
+    header small{color:#c6e7ea;margin-top:3px}
+    article{gap:8px}article div{font-weight:650;font-size:22px;border-radius:12px;padding:12px 0}
+    article small{font-weight:450}
+    article .offline{color:#d84654}article .weak{color:#c17d15}
+    .tools{display:grid;grid-template-columns:1.35fr 1fr;gap:8px;margin:15px 0 0}
+    input,select{box-sizing:border-box;min-width:0;width:100%;padding:10px 11px;background:var(--wash);color:inherit;border:1px solid var(--edge);border-radius:11px;font:inherit}
+    section{max-height:62vh;display:grid;align-items:start;gap:8px;grid-template-columns:minmax(0,1fr);padding:3px}
+    details{border:1px solid var(--edge);border-radius:13px;overflow:hidden}
+    details[open]{border-color:#249b8d;grid-column:1/-1}
+    summary{border:0;padding:13px 10px;gap:10px}
+    summary:after{content:"⌄";color:var(--secondary-text-color);font-size:16px}
+    details[open] summary:after{transform:rotate(180deg)}
+    summary div{font-weight:600;min-width:0}summary small{font-weight:400;margin-top:3px}
+    summary .level{flex:none;text-align:right;font-size:12px;font-weight:650}
+    .bars{display:flex;gap:2px;align-items:flex-end;justify-content:center;min-width:20px}
+    .bars b{width:5px;border-radius:2px}
+    aside{padding:0 12px 14px;font-size:13px}
+    aside button{margin-top:10px;color:var(--primary-text-color,inherit)}
+    nav{gap:6px}button{padding:8px 11px}
+    .total{margin:0 0 7px 4px}
+    @container(min-width:680px){section{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @container(max-width:365px){header{padding:14px}header strong{font-size:23px}h2{font-size:17px}article small{font-size:11px}summary{gap:6px}.tools{grid-template-columns:1fr}button{padding:7px 9px}}
+    `,
+    );
     const [main, ...nodes] = this.refs;
     let top = add(card, "header");
-    add(top, "h2", "Matter · Netzwerk");
+    const title = add(top, "div");
+    add(title, "h2", "Matter-Netz");
     if (!main || main.state === "unavailable") {
       add(
         card,
@@ -86,6 +128,11 @@ class MatterMonitorCard extends HTMLElement {
       return;
     }
     const a = main.attributes;
+    add(
+      title,
+      "small",
+      a.total - a.offline + " von " + a.total + " erreichbar",
+    );
     add(top, "strong", /^\d+$/.test(main.state) ? main.state + " %" : "–");
     if (!a.ready)
       add(card, "small", "Startphase · Benachrichtigungen pausiert");
@@ -100,9 +147,9 @@ class MatterMonitorCard extends HTMLElement {
       ["total", "Geräte"],
       ["offline", "Offline"],
       ["weak", "Schwach"],
-      ["borders", "Border-R."],
+      ["routers", "Router"],
     ])
-      add(add(stats, "div", a[k] ?? "–"), "small", t);
+      add(add(stats, "div", a[k] ?? "–", a[k] ? k : ""), "small", t);
     const tabs = (values, key, fmt) => {
       let nav = add(card, "nav");
       for (const v of values) {
@@ -145,18 +192,60 @@ class MatterMonitorCard extends HTMLElement {
         " · Grau = keine Daten",
     );
     for (const t of a.tips || []) add(card, "p", t);
-    tabs(["Alle", "Auffällig", "Thread", "Router"], "mode", (v) => v);
+    const tools = add(card, "div", null, "tools");
+    const search = add(tools, "input");
+    search.type = "search";
+    search.placeholder = "Gerät, Raum oder Nummer";
+    search.setAttribute("aria-label", "Gerät suchen");
+    search.value = this.query;
+    search.oninput = () => {
+      this.query = search.value;
+      this.draw();
+    };
+    const area = add(tools, "select");
+    area.setAttribute("aria-label", "Raum filtern");
+    add(area, "option", "Alle Räume").value = "";
+    for (const name of [
+      ...new Set(
+        nodes
+          .filter((n) => n?.attributes?.name)
+          .map((n) => n.attributes.area || "Ohne Raum"),
+      ),
+    ].sort((a, b) => a.localeCompare(b, "de"))) {
+      add(area, "option", name).value = name;
+    }
+    area.value = this.area;
+    if (area.selectedIndex < 0) {
+      this.area = "";
+      area.value = "";
+    }
+    area.onchange = () => {
+      this.area = area.value;
+      this.draw();
+    };
+    tabs(
+      ["Alle", "Auffällig", "Offline", "Thread", "Router"],
+      "mode",
+      (v) => v,
+    );
+    const count = add(card, "small", null, "total");
     const section = add(card, "section");
     const color = (q) =>
       ["#ce4252", "#df6734", "#d49d24", "#179884"][q] || "#8899a6";
     const rank = (r) =>
       !r.online ? 0 : r.weak || r.unstable ? 1 : (r.quality ?? 4);
     let rows = nodes
-      .filter((n) => n && n.state !== "unavailable")
+      .filter((n) => n?.attributes?.name && n.state !== "unavailable")
       .map((n) => n.attributes)
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
     for (const r of rows) {
       if (
+        (this.area && this.area !== (r.area || "Ohne Raum")) ||
+        (this.mode === "Offline" && r.online) ||
+        ![r.name, r.area, r.floor, r.node_id, r.peer]
+          .join(" ")
+          .toLowerCase()
+          .includes(this.query.trim().toLowerCase().replace(/^#/, "")) ||
         (this.mode === "Auffällig" && rank(r) > 1) ||
         (this.mode === "Thread" && r.network !== "thread") ||
         (this.mode === "Router" && !["router", "leader"].includes(r.role))
@@ -166,24 +255,34 @@ class MatterMonitorCard extends HTMLElement {
       d.id = "node" + r.node_id;
       d.open = opened.has(d.id);
       let s = add(d, "summary");
-      add(s, "b").style.background = r.online ? color(r.quality) : "#ce4252";
+      const bars = add(s, "span", null, "bars");
+      for (let j = 1; j <= 3; j++) {
+        const bar = add(bars, "b");
+        bar.style.height = j * 5 + 3 + "px";
+        bar.style.background = r.online ? color(r.quality) : "#ce4252";
+        bar.style.opacity = r.online && j > r.quality ? "0.3" : "1";
+      }
+      const net =
+        { thread: "Thread", wifi: "WLAN", ethernet: "LAN" }[r.network] ||
+        "Matter";
       add(
         add(s, "div", r.name),
         "small",
-        [r.area, r.floor, r.network, "#" + r.node_id]
-          .filter(Boolean)
-          .join(" · "),
+        [r.area, r.floor, net].filter(Boolean).join(" · "),
       );
-      add(
+      const level = add(
         s,
         "span",
         !r.online
           ? "Offline"
-          : r.rssi != null
-            ? r.rssi + " dBm"
+          : r.unstable
+            ? "Instabil"
             : ["Kein Link", "Schwach", "Mittel", "Stark"][r.quality] ||
               "Online",
+        "level",
       );
+      if (r.rssi != null && r.online) add(level, "small", r.rssi + " dBm");
+      if (!r.online) level.style.color = "#d84654";
       let sub = add(d, "aside");
       add(
         sub,
@@ -209,10 +308,20 @@ class MatterMonitorCard extends HTMLElement {
       add(
         sub,
         "div",
-        (r.role || "Rolle unbekannt") +
+        "Knoten " +
+          r.node_id +
+          " · " +
+          ({
+            sleepy_end_device: "Schlafendes Endgerät",
+            end_device: "Endgerät",
+            router: "Router",
+            leader: "Thread-Leader",
+            reed: "Routerfähiges Endgerät",
+            station: "WLAN-Gerät",
+          }[r.role] || net) +
           " · " +
           r.neighbors +
-          " direkte Nachbarn",
+          (r.neighbors === 1 ? " direkter Nachbar" : " direkte Nachbarn"),
       );
       if (r.links?.length) {
         const mesh = add(sub, "div", null, "mesh");
@@ -227,6 +336,19 @@ class MatterMonitorCard extends HTMLElement {
           dest.style.gridColumn = 3;
         }
       }
+      const more = add(sub, "button", "Sensor öffnen");
+      more.onclick = () =>
+        this.dispatchEvent(
+          new CustomEvent("hass-more-info", {
+            bubbles: true,
+            composed: true,
+            detail: {
+              entityId:
+                this.config.nodes?.[r.node_id] ||
+                "sensor.matter_link_" + r.node_id,
+            },
+          }),
+        );
       for (const link of r.links || []) {
         let line = add(sub, "div", null, "line");
         add(line, "b").style.background = color(link.quality);
@@ -242,6 +364,17 @@ class MatterMonitorCard extends HTMLElement {
         );
       }
     }
+    count.textContent =
+      section.children.length +
+      " von " +
+      a.total +
+      " Geräten · " +
+      (a.borders ?? "–") +
+      " Border Router";
+    if (input) {
+      search.focus({ preventScroll: true });
+      search.setSelectionRange(pos, pos);
+    }
     if (!section.children.length)
       add(section, "small", "Keine passenden Geräte");
     section.scrollTop = old;
@@ -249,3 +382,11 @@ class MatterMonitorCard extends HTMLElement {
 }
 if (!customElements.get("matter-network-monitor"))
   customElements.define("matter-network-monitor", MatterMonitorCard);
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((card) => card.type === "matter-network-monitor"))
+  window.customCards.push({
+    type: "matter-network-monitor",
+    name: "Matter-Netz",
+    description: "Geräte nach Raum, Signal und Erreichbarkeit durchsuchen.",
+  });

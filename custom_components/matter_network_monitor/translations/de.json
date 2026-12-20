@@ -28,5 +28,19 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "link": {
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "weak": "Schwach",
+          "strong": "Stark",
+          "medium": "Mittel",
+          "none": "Kein Signal"
+        }
+      }
+    }
   }
 }

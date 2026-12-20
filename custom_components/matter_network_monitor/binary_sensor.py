@@ -6,7 +6,12 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 
 class Problem(CoordinatorEntity, BinarySensorEntity):
-    _attr_name = "Matter Network Problem"
+    _attr_name = "Matter · Netzwerkproblem"
+
+    @property
+    def suggested_object_id(self):
+        return "matter_network_problem"
+
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
     @property

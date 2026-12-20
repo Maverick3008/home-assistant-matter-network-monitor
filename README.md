@@ -1,4 +1,4 @@
-# Matter Network Monitor · 0.1.0b1
+# Matter Network Monitor · 0.1.0b2
 
 Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
 
@@ -13,9 +13,13 @@ Für HACS dieses Repository unter **Benutzerdefinierte Repositories** als **Inte
 
 `https://github.com/Maverick3008/home-assistant-matter-network-monitor`
 
+## Gerätenamen ab Beta 2
+
+Der Verbindungsstatus trägt den Gerätenamen mit dem Zusatz „Matter-Verbindung“. Bei gleichen Namen unterscheidet der Raum die Geräte, bei Bedarf die Knotennummer. Die bisherigen Entitäts-IDs bleiben erhalten. Eigene Anzeigenamen in Home Assistant haben Vorrang.
+
 ## Dashboard
 
-Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b1` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
+Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b2` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
 
 ```yaml
 type: custom:matter-network-monitor
@@ -31,7 +35,7 @@ nodes:
   "9": sensor.mein_kontakt_link
 ```
 
-Die Filter zeigen alle Geräte, auffällige Geräte, Thread-Geräte oder Router. Eine Zeile antippen, um benachbarte Router, Linkfarben und die gemeldeten Fehlerquoten zu sehen. Für die vollständige Netzübersicht steht weiterhin die native Matter-Karte zur Verfügung.
+Die Filter zeigen alle Geräte, Auffälligkeiten, Ausfälle, Thread-Geräte oder Router. Nach Raum filtern oder nach Gerätename, Nachbar oder Knotennummer suchen. Die Nummer erscheint in den Details. Über **Sensor öffnen** gelangst du zum Verlauf. Eine Zeile antippen, um benachbarte Router, Linkfarben und die gemeldeten Fehlerquoten zu sehen. Für die vollständige Netzübersicht steht weiterhin die native Matter-Karte zur Verfügung.
 
 ## Was die Werte bedeuten
 

@@ -66,6 +66,10 @@ async def run(path):
             print(e.state, h.states.async_entity_ids(), flush=True)
             assert h.states.get("sensor.matter_network_health").state == "100"
             assert h.states.get("sensor.matter_link_9").state == "online"
+            assert (
+                h.states.get("sensor.matter_link_9").attributes["friendly_name"]
+                == "Matter #9 · Matter-Verbindung"
+            )
             client.get_network_topology.assert_awaited_once_with(refresh=False)
             options = await h.config_entries.options.async_init(e.entry_id)
             assert options["type"] == "form", options
