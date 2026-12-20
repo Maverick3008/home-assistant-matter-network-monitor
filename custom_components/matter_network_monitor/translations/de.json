@@ -24,7 +24,7 @@
           "load": "Hinweis ab so vielen Endgeräten je Nachbar",
           "notices": "In Home Assistant benachrichtigen",
           "recovery": "Wiederverbindung melden",
-          "push": "Zusätzliche Push-Nachricht"
+          "push": "Push an diese Geräte (Mehrfachauswahl)"
         }
       }
     }

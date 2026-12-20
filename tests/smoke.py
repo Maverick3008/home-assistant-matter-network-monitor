@@ -40,7 +40,7 @@ async def run(path):
     node = NS(
         node_id=9,
         available=True,
-        node_data=NS(attributes={"0/53/7": [{"8": 4, "9": 1}]}),
+        node_data=NS(attributes={"0/47/12": 75, "0/53/7": [{"8": 4, "9": 1}]}),
     )
     client = NS(
         connection=NS(connected=True),
@@ -71,21 +71,30 @@ async def run(path):
                 == "Matter #9 · Matter-Verbindung"
             )
             client.get_network_topology.assert_awaited_once_with(refresh=False)
+            assert h.states.get("sensor.matter_link_9").attributes["battery"] == 37
+            pushes = []
+
+            async def push(call):
+                pushes.append(call.service)
+
+            async def fail(call):
+                raise RuntimeError("intentionally unavailable")
+
+            for target in ["mobile_app_test", "mobile_app_second"]:
+                h.services.async_register("notify", target, push)
+            h.services.async_register("notify", "mobile_app_bad", fail)
+            h.config_entries.async_update_entry(e, options={"push": "mobile_app_test"})
             options = await h.config_entries.options.async_init(e.entry_id)
             assert options["type"] == "form", options
             values = options["data_schema"]({})
+            assert values["push"] == ["mobile_app_test"]
+            assert options["data_schema"]({"push": []})["push"] == []
+            values["push"] = ["mobile_app_test", "mobile_app_bad", "mobile_app_second"]
             values["offline"] = 2
             await h.config_entries.options.async_configure(options["flow_id"], values)
             await h.async_block_till_done()
             m = e.runtime_data
             assert m.settings["offline"] == 2
-            pushes = []
-
-            async def push(call):
-                pushes.append(call.data["message"])
-
-            h.services.async_register("notify", "mobile_app_test", push)
-            m.settings["push"] = "mobile_app_test"
             from homeassistant.components.persistent_notification.helpers import (
                 _async_get_or_create_notifications as notices,
             )
@@ -101,7 +110,7 @@ async def run(path):
             assert h.states.get("binary_sensor.matter_network_problem").state == "off"
             assert "Wieder online" in notices(h)[DOMAIN]["message"]
             assert h.states.get("sensor.matter_link_9").attributes["frame_error"] == 4
-            assert len(pushes) == 2
+            assert sorted(pushes) == ["mobile_app_second"] * 2 + ["mobile_app_test"] * 2
             client.connection.connected = False
             await m.async_refresh()
             assert h.states.get("sensor.matter_network_health").state == "unavailable"

@@ -154,3 +154,35 @@ class Analysis(unittest.TestCase):
         self.at(301)
         self.d["1"]["online"] = True
         self.assertFalse(self.at(302, recovery=False)["events"])
+
+
+class Extras(unittest.TestCase):
+    def test_mobile(self):
+        from engine import recipients
+
+        self.assertEqual(recipients("mobile_app_phone"), ["mobile_app_phone"])
+        self.assertEqual(
+            recipients(
+                ["mobile_app_phone", "mobile_app_phone", "all", "mobile_app_pad"]
+            ),
+            ["mobile_app_phone", "mobile_app_pad"],
+        )
+        for value in (None, "", []):
+            self.assertEqual(recipients(value), [])
+
+    def test_power(self):
+        from engine import battery
+
+        for raw, expected in [
+            (0, 0),
+            (75, 37),
+            (200, 100),
+            (255, None),
+            (-1, None),
+            (None, None),
+            (False, None),
+        ]:
+            self.assertEqual(battery({"0/47/12": raw}, True)["battery"], expected)
+        self.assertIsNone(battery({"0/47/12": 42}, False)["battery"])
+        self.assertFalse(battery({"1/47/12": 42}, True, True)["has_battery"])
+        self.assertFalse(battery({}, True)["has_battery"])

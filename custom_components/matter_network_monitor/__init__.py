@@ -10,12 +10,16 @@ from time import time
 from homeassistant.components import persistent_notification
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import area_registry, device_registry, floor_registry
+from homeassistant.helpers import (
+    area_registry,
+    device_registry,
+    entity_registry,
+    floor_registry,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .engine import DEFAULT, analyze, diagnostics, trend
+from .engine import DEFAULT, analyze, battery, diagnostics, recipients, trend
 
 DOMAIN = "matter_network_monitor"
 LOG = logging.getLogger(__name__)
@@ -29,6 +33,25 @@ def discover(hass, entry, client):
     areas = area_registry.async_get(hass)
     floors = floor_registry.async_get(hass)
     result = {}
+    registry = entity_registry.async_get(hass)
+    children = {}
+    for item in entity_registry.async_entries_for_config_entry(
+        registry, entry.entry_id
+    ):
+        if (
+            item.domain != "sensor"
+            or not item.unique_id.endswith("-PowerSource-47-12")
+            or item.disabled_by
+        ):
+            continue
+        parts = item.unique_id.split("-")
+        if len(parts) < 7 or parts[2] == "MatterNodeDevice" or len(parts[1]) != 16:
+            continue
+        try:
+            node_key = str(int(parts[1], 16))
+        except ValueError:
+            continue
+        children.setdefault(node_key, []).append(item.entity_id)
     for node in client.get_nodes():
         ident = get_node_device_identifier(client.server_info, node.node_id)
         dev = reg.async_get_device_by_identifier(ident, entry.entry_id)
@@ -42,6 +65,12 @@ def discover(hass, entry, client):
             area=area.name if area else None,
             floor=floor.name if floor else None,
             online=node.available,
+            child_batteries=sorted(children.get(str(node.node_id), [])),
+            **battery(
+                node.node_data.attributes,
+                node.available,
+                getattr(node.node_data, "is_bridge", False),
+            ),
             **diagnostics(
                 node.node_data.attributes.get("0/53/7") if node.available else None
             ),
@@ -128,18 +157,25 @@ class Monitor(DataUpdateCoordinator):
                 persistent_notification.async_create(
                     self.hass, message, "Matter Network Monitor", DOMAIN
                 )
-            push = self.settings["push"]
-            if push and push.startswith("mobile_app_"):
-                try:
-                    await self.hass.services.async_call(
-                        "notify",
-                        push,
-                        {"title": "Matter Network Monitor", "message": message},
-                        blocking=True,
-                    )
-                except HomeAssistantError, TimeoutError, ValueError:
-                    LOG.warning("Push nicht zugestellt. Mobile-App-Aktion prüfen.")
+            await asyncio.gather(
+                *(
+                    self.send_push(target, message)
+                    for target in recipients(self.settings.get("push"))
+                )
+            )
         return result
+
+    async def send_push(self, target, message):
+        try:
+            async with asyncio.timeout(15):
+                await self.hass.services.async_call(
+                    "notify",
+                    target,
+                    {"title": "Matter Network Monitor", "message": message},
+                    blocking=True,
+                )
+        except Exception as exc:  # noqa: BLE001 - individual notification integrations can raise arbitrary errors
+            LOG.warning("Push an %s fehlgeschlagen (%s)", target, type(exc).__name__)
 
 
 async def async_setup_entry(hass, entry):

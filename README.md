@@ -1,4 +1,4 @@
-# Matter Network Monitor · 0.1.0b2
+# Matter Network Monitor · 0.1.0b3
 
 Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
 
@@ -6,12 +6,16 @@ Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die
 
 1. Für die manuelle Installation über **Code → Download ZIP** den Quellcode herunterladen und entpacken. Aus diesem oder dem Projektarchiv den Ordner `custom_components/matter_network_monitor` nach `/config/custom_components/matter_network_monitor` kopieren. Die Datei `manifest.json` muss direkt darin liegen. Andere Integrationsordner unverändert lassen.
 2. Home Assistant zu einem passenden Zeitpunkt neu starten. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **Matter Network Monitor** suchen und bestätigen.
-3. Unter **Konfigurieren** die Zeitgrenzen festlegen. Benachrichtigungen in Home Assistant sind aktiv. Für Push die gewünschte Aktion der Companion-App auswählen. Bei leerer Liste zuerst die App mit Home Assistant verbinden und prüfen, ob eine Aktion `notify.mobile_app_…` angeboten wird.
+3. Unter **Konfigurieren** die Zeitgrenzen festlegen. Benachrichtigungen in Home Assistant sind aktiv. Für Push ein oder mehrere Companion-Geräte anklicken. Zum Abschalten die Auswahl leeren. Der bisherige Empfänger bleibt beim Update ausgewählt. Alle Ziele werden unabhängig voneinander benachrichtigt. Bei leerer Liste zuerst die App mit Home Assistant verbinden und prüfen, ob eine Aktion `notify.mobile_app_…` angeboten wird.
 4. Zum Entfernen den Eintrag unter Geräte & Dienste löschen, Karte und Ressource entfernen, dann den kopierten Unterordner löschen und neu starten. Der Eintrag löscht seinen eigenen Verlauf. Die Aufbewahrung im Recorder hängt von dessen Einstellungen ab.
 
 Für HACS dieses Repository unter **Benutzerdefinierte Repositories** als **Integration** hinzufügen und bei Bedarf die Vorabversion auswählen. Nach dem Download mit Schritt 2 fortfahren.
 
 `https://github.com/Maverick3008/home-assistant-matter-network-monitor`
+
+## Batterie und Push ab Beta 3
+
+Die Karte zeigt gemeldete Batteriestände in Prozent. Der Filter **Batterie** sortiert niedrige Werte nach oben. Bis einschließlich 20 % erscheint eine farbige Markierung. Das ist eine Anzeige ohne zusätzliche Push-Warnung. Fehlende Messungen erscheinen als unbekannt. Batterien hinter einer Bridge stehen in deren Details, sofern Home Assistant die jeweiligen Matter-Batteriesensoren bereitstellt. Bei einem Kartenupdate den Versionsparameter der Modul-URL aktualisieren.
 
 ## Gerätenamen ab Beta 2
 
@@ -19,7 +23,7 @@ Der Verbindungsstatus trägt den Gerätenamen mit dem Zusatz „Matter-Verbindun
 
 ## Dashboard
 
-Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b2` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
+Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b3` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
 
 ```yaml
 type: custom:matter-network-monitor

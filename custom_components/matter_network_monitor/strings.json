@@ -24,7 +24,7 @@
           "load": "Children per visible neighbor",
           "notices": "Home Assistant notifications",
           "recovery": "Notify when back online",
-          "push": "Mobile push"
+          "push": "Push recipients (select multiple)"
         }
       }
     }

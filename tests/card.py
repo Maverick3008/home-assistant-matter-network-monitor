@@ -14,7 +14,7 @@ with sync_playwright() as p:
         c.setConfig({});
         c.hass={states:{
             "sensor.matter_network_health":{state:"75",attributes:{ready:true,map_available:true,links:[1,2],trend:Array(720).fill(95),tips:["Router im Flur prüfen"],total:2,offline:0,weak:1,borders:1}},
-            "sensor.matter_link_1":{state:"weak",attributes:{node_id:1,area:"Flur",name:"Flur <img src=x>",online:true,network:"thread",role:"end_device",weak:true,rssi:-88,quality:1,neighbors:1,failures:2,moves:0,links:[{name:"Dose",quality:1}]}},
+            "sensor.matter_link_1":{state:"weak",attributes:{node_id:1,has_battery:true,battery:0,area:"Flur",name:"Flur <img src=x>",online:true,network:"thread",role:"end_device",weak:true,rssi:-88,quality:1,neighbors:1,failures:2,moves:0,links:[{name:"Dose",quality:1}]}},
             "sensor.matter_link_2":{state:"strong",attributes:{node_id:2,name:"Dose",online:true,role:"router",quality:3}}
         }};
     }""")
@@ -29,6 +29,9 @@ with sync_playwright() as p:
         assert page.locator("summary").count() == 1
         page.locator("select").select_option(label="Alle Räume")
         assert not page.locator("img").count()
+        page.get_by_text("Batterie", exact=True).click()
+        assert page.locator("summary").count() == 1
+        assert page.locator(".charge.low").inner_text() == "0 %"
         page.get_by_text("Auffällig", exact=True).click()
         assert page.locator("summary").count() == 1
         page.locator("summary").click()

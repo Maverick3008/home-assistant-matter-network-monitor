@@ -29,11 +29,25 @@ class MatterMonitorCard extends HTMLElement {
           hass.states[this.config.nodes?.[id] || "sensor.matter_link_" + id],
       ),
     ];
+    const batteries = refs.slice(1).flatMap((n) => {
+      const r = n?.attributes || {};
+      return [
+        this.config.batteries?.[r.node_id],
+        ...(r.child_batteries ??
+          this.config.child_batteries?.[r.node_id] ??
+          []),
+      ]
+        .filter(Boolean)
+        .map((id) => hass.states[id]);
+    });
     if (
+      batteries.length === this.batteryRefs?.length &&
+      batteries.every((item, i) => item === this.batteryRefs[i]) &&
       refs.length === this.refs.length &&
       refs.every((v, i) => v === this.refs[i])
     )
       return;
+    this.batteryRefs = batteries;
     this.refs = refs;
     this.draw();
   }
@@ -110,6 +124,12 @@ class MatterMonitorCard extends HTMLElement {
     aside{padding:0 12px 14px;font-size:13px}
     aside button{margin-top:10px;color:var(--primary-text-color,inherit)}
     nav{gap:6px}button{padding:8px 11px}
+    .charge{display:flex;align-items:center;gap:6px;margin-top:5px;font:600 12px system-ui;color:var(--secondary-text-color,#526673)}
+    .charge em{position:relative;display:inline-block;width:25px;height:10px;border:1px solid currentColor;border-radius:3px;padding:1px;box-sizing:border-box}
+    .charge em:after{position:absolute;content:"";right:-3px;top:2px;height:4px;width:2px;background:currentColor;border-radius:1px}
+    .charge em span{height:100%;display:block;background:var(--fill);border-radius:1px}
+    .charge.low{color:#d54c36}
+    .cellrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
     .total{margin:0 0 7px 4px}
     @container(min-width:680px){section{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @container(max-width:365px){header{padding:14px}header strong{font-size:23px}h2{font-size:17px}article small{font-size:11px}summary{gap:6px}.tools{grid-template-columns:1fr}button{padding:7px 9px}}
@@ -224,7 +244,7 @@ class MatterMonitorCard extends HTMLElement {
       this.draw();
     };
     tabs(
-      ["Alle", "Auffällig", "Offline", "Thread", "Router"],
+      ["Alle", "Auffällig", "Offline", "Batterie", "Thread", "Router"],
       "mode",
       (v) => v,
     );
@@ -234,15 +254,82 @@ class MatterMonitorCard extends HTMLElement {
       ["#ce4252", "#df6734", "#d49d24", "#179884"][q] || "#8899a6";
     const rank = (r) =>
       !r.online ? 0 : r.weak || r.unstable ? 1 : (r.quality ?? 4);
+    const read = (id) => {
+      const state = this.h.states[id];
+      if (
+        state?.attributes?.device_class !== "battery" ||
+        state.attributes.unit_of_measurement !== "%" ||
+        !state.state?.trim()
+      )
+        return null;
+      const value = Number(state.state);
+      return Number.isFinite(value) && value >= 0 && value <= 100
+        ? value
+        : null;
+    };
+    const charge = (parent, num) => {
+      const el = add(
+        parent,
+        "span",
+        null,
+        "charge" + (num != null && num <= 20 ? " low" : ""),
+      );
+      const bar = add(el, "em");
+      const fill = add(bar, "span");
+      fill.style.width = (num ?? 0) + "%";
+      fill.style.background =
+        num <= 20 ? "#d54c36" : num <= 40 ? "#db951c" : "#199a85";
+      add(el, "span", num == null ? "Unbekannt" : num + " %");
+      el.title = "Batteriestand";
+      el.setAttribute("aria-label", "Batteriestand " + el.textContent);
+    };
     let rows = nodes
       .filter((n) => n?.attributes?.name && n.state !== "unavailable")
-      .map((n) => n.attributes)
-      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+      .map(({ attributes: r }) => {
+        const fallback = this.config.batteries?.[r.node_id];
+        const has = r.has_battery ?? (r.battery != null || !!fallback);
+        const value = r.online
+          ? "battery" in r
+            ? r.battery
+            : read(fallback)
+          : null;
+        const cells = (
+          r.child_batteries ??
+          this.config.child_batteries?.[r.node_id] ??
+          []
+        )
+          .map((id) => ({
+            name: this.h.states[id]?.attributes.friendly_name || id,
+            level: r.online ? read(id) : null,
+          }))
+          .sort((a, b) => (a.level ?? 101) - (b.level ?? 101));
+        return {
+          ...r,
+          has,
+          value,
+          cells,
+          lowest: Math.min(value ?? 101, cells[0]?.level ?? 101),
+        };
+      })
+      .sort(
+        (a, b) =>
+          (this.mode === "Batterie"
+            ? a.lowest - b.lowest
+            : rank(a) - rank(b)) || a.name.localeCompare(b.name),
+      );
     for (const r of rows) {
       if (
         (this.area && this.area !== (r.area || "Ohne Raum")) ||
         (this.mode === "Offline" && r.online) ||
-        ![r.name, r.area, r.floor, r.node_id, r.peer]
+        (this.mode === "Batterie" && !r.has && !r.cells.length) ||
+        ![
+          r.name,
+          r.area,
+          r.floor,
+          r.node_id,
+          r.peer,
+          ...r.cells.map((c) => c.name),
+        ]
           .join(" ")
           .toLowerCase()
           .includes(this.query.trim().toLowerCase().replace(/^#/, "")) ||
@@ -270,6 +357,10 @@ class MatterMonitorCard extends HTMLElement {
         "small",
         [r.area, r.floor, net].filter(Boolean).join(" · "),
       );
+      const label = s.querySelector("div");
+      if (r.has) charge(label, r.value);
+      if (r.cells.length)
+        add(label, "small", r.cells.length + " Untergeräte mit Batterie");
       const level = add(
         s,
         "span",
@@ -284,6 +375,11 @@ class MatterMonitorCard extends HTMLElement {
       if (r.rssi != null && r.online) add(level, "small", r.rssi + " dBm");
       if (!r.online) level.style.color = "#d84654";
       let sub = add(d, "aside");
+      for (const cell of r.cells) {
+        const line = add(sub, "div", null, "cellrow");
+        add(line, "span", cell.name);
+        charge(line, cell.level);
+      }
       add(
         sub,
         "div",

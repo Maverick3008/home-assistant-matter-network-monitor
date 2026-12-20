@@ -1,9 +1,10 @@
 import probatio as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 
 from . import DOMAIN
-from .engine import DEFAULT
+from .engine import DEFAULT, recipients
 
 
 class Flow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -42,7 +43,21 @@ class Options(config_entries.OptionsFlowWithReload):
             for s in self.hass.services.async_services().get("notify", {})
             if s.startswith("mobile_app_")
         ]
-        schema[vol.Required("push", default=cfg["push"])] = vol.In(
-            {"": "Aus / Off", **{s: s for s in actions + [cfg["push"]] if s}}
-        )
+        selected = recipients(cfg.get("push"))
+        choices = [
+            {
+                "value": key,
+                "label": key.removeprefix("mobile_app_").replace("_", " ").title()
+                + (" (offline)" if key not in actions else ""),
+            }
+            for key in sorted(set(actions) | set(selected))
+        ]
+        if choices:
+            schema[vol.Optional("push", default=selected)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=choices,
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            )
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))

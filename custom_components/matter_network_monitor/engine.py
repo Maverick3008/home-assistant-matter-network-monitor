@@ -264,3 +264,35 @@ def diagnostics(table):
         "frame_error": maximum(8, "frameErrorRate"),
         "message_error": maximum(9, "messageErrorRate"),
     }
+
+
+def recipients(value):
+    """Normalize legacy single-target options and preserve selection order."""
+    values = [value] if isinstance(value, str) else value
+    if not isinstance(values, (list, tuple)):
+        return []
+    return list(
+        dict.fromkeys(
+            item
+            for item in values
+            if isinstance(item, str)
+            and item.startswith("mobile_app_")
+            and len(item) > 11
+            and item.replace("_", "").isalnum()
+        )
+    )
+
+
+def battery(attributes, online, bridge=False):
+    """Convert Matter half-percent units exactly like HA's PowerSource sensor."""
+    sources = {
+        path.split("/")[0]: raw
+        for path, raw in attributes.items()
+        if isinstance(path, str) and path.endswith("/47/12")
+    }
+    raw = sources.get("0")
+    if "0" not in sources and not bridge and len(sources) == 1:
+        raw = next(iter(sources.values()))
+    known = "0" in sources or (not bridge and len(sources) == 1)
+    percent = raw // 2 if online and type(raw) is int and 0 <= raw <= 200 else None
+    return {"has_battery": known, "battery": percent}
