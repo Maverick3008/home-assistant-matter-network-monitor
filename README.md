@@ -1,2 +1,75 @@
-# home-assistant-matter-network-monitor
-Home Assistant · Matter-Ausfälle erkennen, Thread-Verbindungen analysieren und die Netzabdeckung verbessern.
+# Matter Network Monitor · 0.1.0b1
+
+Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
+
+## Installation
+
+1. Das Installationsarchiv **Matter-Network-Monitor-0.1.0b1.zip** entpacken. Aus diesem oder dem Projektarchiv den Ordner `custom_components/matter_network_monitor` nach `/config/custom_components/matter_network_monitor` kopieren. Die Datei `manifest.json` muss direkt darin liegen. Andere Integrationsordner unverändert lassen.
+2. Home Assistant zu einem passenden Zeitpunkt neu starten. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **Matter Network Monitor** suchen und bestätigen.
+3. Unter **Konfigurieren** die Zeitgrenzen festlegen. Benachrichtigungen in Home Assistant sind aktiv. Für Push die gewünschte Aktion der Companion-App auswählen. Bei leerer Liste zuerst die App mit Home Assistant verbinden und prüfen, ob eine Aktion `notify.mobile_app_…` angeboten wird.
+4. Zum Entfernen den Eintrag unter Geräte & Dienste löschen, Karte und Ressource entfernen, dann den kopierten Unterordner löschen und neu starten. Der Eintrag löscht seinen eigenen Verlauf. Die Aufbewahrung im Recorder hängt von dessen Einstellungen ab.
+
+Dieses Repository ist privat. Für die manuelle Installation kannst du auch über Code → Download ZIP den Quellcode herunterladen und daraus nur den Integrationsordner kopieren. Für HACS muss das Repository für die verwendete HACS-Installation lesbar sein.
+
+## Dashboard
+
+Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b1` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
+
+```yaml
+type: custom:matter-network-monitor
+entity: sensor.matter_network_health
+```
+
+Die Karte nutzt die Standard-IDs. Bei umbenannten Link-Sensoren kann die Zuordnung ergänzt werden.
+
+```yaml
+type: custom:matter-network-monitor
+entity: sensor.matter_network_health
+nodes:
+  "9": sensor.mein_kontakt_link
+```
+
+Die Filter zeigen alle Geräte, auffällige Geräte, Thread-Geräte oder Router. Eine Zeile antippen, um benachbarte Router, Linkfarben und die gemeldeten Fehlerquoten zu sehen. Für die vollständige Netzübersicht steht weiterhin die native Matter-Karte zur Verfügung.
+
+## Was die Werte bedeuten
+
+- Alle 30 Sekunden wird der lokale Client-Cache ausgewertet. Das Modul abonniert Änderungen der Netzwerkkarte und liest sie außerdem etwa alle fünf Minuten mit `refresh=False`. Es fordert keine aktive Funkmessung an. Ausfälle kürzer als das Intervall können unbemerkt bleiben.
+- Gezählt werden Matter-Knoten einschließlich WLAN. Untergeräte einer Bridge sind keine eigenen Matter-Knoten. Die Verfügbarkeit entspricht der Sicht des Servers. Bei getrenntem Server werden die Sensoren unverfügbar. Dadurch entstehen keine Einzelalarme für sämtliche Geräte.
+- Die Startpause beträgt zehn Minuten. Offline zählt sofort im Dashboard, nach fünf Minuten wird ein Ausfall bestätigt. Beide Fristen laufen parallel. Ab vier bestätigten Ausfällen in 24 Stunden gibt es eine Instabilitätswarnung. Die letzte Gruppe von Meldungen ersetzt die vorherige Benachrichtigung. Push ist optional. Ein im Graph fehlender Border Router ist ein Hinweis auf fehlende Sichtbarkeit, auch mDNS kann die Ursache sein.
+- Direkte Thread-Links werden nach der schwächeren bekannten Richtung eingestuft. Bei mehreren Kandidaten zählt der beste Link. Indirekte Routen zählen nicht als direkte Nachbarn. Unbekannte Werte lösen keine Funkwarnung aus. Ein schwacher oder toter Link ist zunächst nur auffällig. Zur Bestätigung braucht es 30 Minuten und einen geänderten Kartenzeitstempel. Ein neuer Zeitstempel garantiert keine neue Funkmessung. RSSI in dBm ist der niedrigere verfügbare Wert des ausgewählten Links. Fehlerquoten geben das Maximum je Feld über die Nachbartabelle an.
+- Ein einziger sichtbarer Nachbar ist ein möglicher Parent. Wechsel und die Schwelle von zwölf zugeordneten Endgeräten sind Hinweise. Die Karte beweist weder Überlastung noch die Position im Gebäude. Räume und Etagen stammen aus der HA-Gerätezuordnung. Empfehlungen zuerst durch Umstellen eines geeigneten Thread-Routers und Vergleich des Verlaufs prüfen.
+- Der Index ist eine Heuristik. Je Offline-Knoten wird ein Punkt und je bestätigt schwachem Online-Knoten ein halber Punkt von der Knotenzahl abgezogen. Der verbleibende Anteil wird in Prozent dargestellt. Unbekannte Funkwerte erhalten keinen Abzug. 100 % garantieren keine vollständige Abdeckung. Der Verlauf zeigt das Minimum je Stunde über maximal 30 Tage. Lücken sind grau. Der Verlauf beginnt nach der Startpause.
+- Lokaler Speicher über HA Store mit stündlichem Verlauf, Ausfällen und Nachbarwechseln. Keine eigene Cloud, keine Netzwerkschlüssel. Die optionale Mobile-App-Zustellung folgt der Konfiguration der Companion-App. Namen und Räume erscheinen in Sensorattributen und Meldungen. Bei Bedarf Recorder und Zugriffsrechte berücksichtigen.
+
+## Entitäten und Funktionstest
+
+| Standard-ID | Funktion |
+|---|---|
+| sensor.matter_network_health | Index, Empfehlungen, Verlauf und Kartenstatus |
+| sensor.matter_devices_total | Anzahl Knoten |
+| sensor.matter_devices_offline | Momentan nicht erreichbar |
+| sensor.thread_devices_weak | Bestätigt schwach |
+| sensor.thread_routers | Sichtbare Router und Leader ohne zusätzliche Border-Router-Knoten |
+| sensor.thread_border_routers | Als Border Router erkannte Knoten |
+| sensor.thread_optimization_suggestions | Anzahl Hinweise |
+| binary_sensor.matter_network_problem | Bestätigter Ausfall oder Hinweis |
+| sensor.matter_link_N | Status und Diagnoseattribute für Knotennummer N |
+
+Nach dem Start die Knotenzahl mit Matter vergleichen. In den Attributen des Index sollte `map_available` aktiv sein. Die native Karte und die angezeigten Nachbarn stichprobenartig abgleichen. Eine spätere natürliche Unterbrechung für die erste Live-Prüfung nutzen. Keine kritischen Sensoren oder Router zum Test abschalten.
+
+## Entwicklung
+
+Python 3.14 in einer virtuellen Umgebung verwenden. Die Testabhängigkeiten gehören ausschließlich in die Entwicklungsumgebung. Die Integration verwendet den in HA geladenen Matter-Client. Die internen HA-Schnittstellen können sich mit Releases ändern.
+
+```sh
+python -m pip install -r requirements-test.txt
+python -m playwright install chromium --only-shell
+python -m unittest discover -s tests -v
+python tests/smoke.py
+python tests/card.py
+python package.py
+```
+
+Alternativ verweist CHROME_PATH auf eine vorhandene Chromium-Datei. Der HA-Test verwendet ein temporäres Verzeichnis, simulierte Netzwerkkarten und einen simulierten Matter-Client. Er prüft die Einrichtung, Änderung der Optionen, Sensoren, Benachrichtigungen, simulierten Push, Verbindungsverlust und Entladen. Die Browserprüfung läuft mit Beispieldaten.
+
+Der Workflow unter `.github/workflows/test.yml` prüft Pushes und Pull Requests und erzeugt das Installationsarchiv als Artefakt.

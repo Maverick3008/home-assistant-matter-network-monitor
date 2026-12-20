@@ -1,0 +1,14 @@
+{
+  "domain": "matter_network_monitor",
+  "name": "Matter Network Monitor",
+  "after_dependencies": ["matter"],
+  "codeowners": ["@Maverick3008"],
+  "config_flow": true,
+  "dependencies": ["http", "persistent_notification"],
+  "documentation": "https://github.com/Maverick3008/home-assistant-matter-network-monitor",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0b1"
+}

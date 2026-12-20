@@ -1,0 +1,32 @@
+{
+  "title": "Matter Network Monitor",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Matter-Netz überwachen",
+        "description": "Liest die lokale Matter-Karte. Meldungen in Home Assistant beginnen nach 10 Minuten. Push ist zunächst aus. Die Schwellenwerte kannst du danach unter Konfigurieren ändern."
+      }
+    },
+    "abort": {
+      "no_matter": "Zuerst die Matter-Integration starten.",
+      "single_instance_allowed": "Die Überwachung ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Überwachung und Meldungen",
+        "data": {
+          "grace": "Startpause (Minuten)",
+          "offline": "Ausfall bestätigen nach (Minuten)",
+          "weak": "Schwachen Link bestätigen nach (Minuten)",
+          "repeats": "Warnung ab so vielen Ausfällen in 24 Stunden",
+          "load": "Hinweis ab so vielen Endgeräten je Nachbar",
+          "notices": "In Home Assistant benachrichtigen",
+          "recovery": "Wiederverbindung melden",
+          "push": "Zusätzliche Push-Nachricht"
+        }
+      }
+    }
+  }
+}

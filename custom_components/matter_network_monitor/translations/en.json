@@ -1,0 +1,32 @@
+{
+  "title": "Matter Network Monitor",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Monitor Matter",
+        "description": "Uses the local Matter map. Home Assistant notices start after 10 minutes. Mobile push is disabled by default."
+      }
+    },
+    "abort": {
+      "no_matter": "Start the Matter integration first.",
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Monitoring and alerts",
+        "data": {
+          "grace": "Startup grace (minutes)",
+          "offline": "Offline delay (minutes)",
+          "weak": "Weak link delay (minutes)",
+          "repeats": "Failures per day",
+          "load": "Children per visible neighbor",
+          "notices": "Home Assistant notifications",
+          "recovery": "Notify when back online",
+          "push": "Mobile push"
+        }
+      }
+    }
+  }
+}

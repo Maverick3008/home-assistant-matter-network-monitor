@@ -1,0 +1,156 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parents[1] / "custom_components/matter_network_monitor"
+    ),
+)
+from engine import analyze, summarize, trend
+
+
+class Analysis(unittest.TestCase):
+    def setUp(self):
+        self.h = {}
+        self.d = {
+            "1": {"online": True, "name": "Kontakt", "area": "Flur", "floor": "EG"},
+            "2": {"online": True, "name": "Dose", "area": "Küche"},
+        }
+        self.e = {
+            "source": "1",
+            "target": "2",
+            "network": "thread",
+            "strength": "strong",
+            "source_to_target": {"strength": "strong", "rssi": -52},
+            "target_to_source": {"strength": "weak", "rssi": -88},
+        }
+        self.g = {
+            "collected_at": 1,
+            "nodes": [
+                {"id": "1", "role": "sleepy_end_device"},
+                {"id": "2", "role": "router"},
+            ],
+            "connections": [self.e],
+        }
+
+    def at(self, t, **opts):
+        return analyze(self.d, self.g, self.h, t, 0, {"grace": 0} | opts)
+
+    def test_asymmetric(self):
+        self.assertEqual(summarize(self.e), (1, -88))
+
+    def test_no_self_link_warning_for_router_child(self):
+        self.assertIsNone(self.at(1)["rows"]["2"]["quality"])
+
+    def test_no_repeated_weak_snapshot(self):
+        self.at(0)
+        self.assertFalse(self.at(1900)["events"])
+        self.g["collected_at"] = 2
+        r = self.at(2000)
+        self.assertEqual(r["weak"], 1)
+        self.assertIn("Küche", r["tips"][0])
+        self.assertFalse(self.at(2100)["events"])
+
+    def test_grace(self):
+        self.d["1"]["online"] = False
+        self.at(0, grace=10)
+        self.assertFalse(self.at(400, grace=10)["events"])
+        self.assertTrue(self.at(600, grace=10)["events"])
+
+    def test_recovery(self):
+        self.d["1"]["online"] = False
+        self.at(0)
+        self.assertEqual(len(self.at(300)["events"]), 1)
+        self.assertFalse(self.at(400)["events"])
+        self.d["1"]["online"] = True
+        self.assertIn("Wieder online", self.at(500)["events"][0])
+        self.assertFalse(self.at(700)["events"])
+
+    def test_flap(self):
+        self.d["1"]["online"] = False
+        self.at(0)
+        self.d["1"]["online"] = True
+        self.assertEqual(self.at(150)["rows"]["1"]["failures"], 0)
+
+    def test_no_graph(self):
+        self.g = {}
+        self.assertIsNone(self.at(0)["health"])
+        self.d["1"]["online"] = False
+        self.at(10)
+        self.assertTrue(self.at(311)["events"])
+
+    def test_multiple(self):
+        for d in self.d.values():
+            d["online"] = False
+        self.at(0)
+        self.assertIn("Mehrere", self.at(301)["tips"][0])
+
+    def test_border(self):
+        self.g["nodes"].append({"id": "b", "kind": "border_router"})
+        self.at(0)
+        self.g["nodes"].pop()
+        self.at(1)
+        self.assertTrue(self.at(305)["events"])
+        self.assertFalse(self.at(310)["events"])
+
+    def test_indirect(self):
+        self.e["via_route_table"] = True
+        self.assertEqual(self.at(0)["rows"]["1"]["neighbors"], 0)
+
+    def test_unknown(self):
+        self.e.update(source_to_target=None, target_to_source=None, strength="unknown")
+        self.assertIsNone(self.at(0)["rows"]["1"]["quality"])
+
+    def test_strong_alternative(self):
+        self.g["nodes"].append({"id": "b", "kind": "border_router"})
+        self.g["connections"].append(
+            {"source": "1", "target": "b", "strength": "strong", "network": "thread"}
+        )
+        self.assertEqual(self.at(0)["rows"]["1"]["quality"], 3)
+        self.assertIsNone(self.at(0)["rows"]["1"]["peer"])
+
+    def test_repeated_outages(self):
+        for t in range(0, 4000, 1000):
+            self.d["1"]["online"] = False
+            self.at(t)
+            r = self.at(t + 300)
+            self.d["1"]["online"] = True
+            self.at(t + 500)
+        self.assertTrue(r["rows"]["1"]["unstable"])
+        self.assertFalse(self.at(90000)["rows"]["1"]["unstable"])
+
+    def test_trend(self):
+        trend(self.h, 0, 50)
+        self.assertEqual(trend(self.h, 30, 90)[-1], 50)
+        self.assertEqual(trend(self.h, 7200, 75)[-3:], [50, None, 75])
+        self.assertEqual(len(self.h["_trend"]), 2)
+        trend(self.h, 730 * 3600, 88)
+        self.assertEqual(len(self.h["_trend"]), 1)
+
+    def test_wifi_excluded(self):
+        self.e["network"] = "wifi"
+        self.assertIsNone(self.at(1)["rows"]["1"]["quality"])
+
+    def test_removed_node(self):
+        self.at(1)
+        del self.d["1"]
+        self.assertEqual(self.at(2)["total"], 1)
+        self.assertNotIn("1", self.h)
+
+    def test_errors(self):
+        from engine import diagnostics
+
+        self.assertEqual(
+            diagnostics([{"8": 7}, {"8": 255, "9": 3}]),
+            {"frame_error": 7, "message_error": 3},
+        )
+        self.assertIsNone(diagnostics(None)["frame_error"])
+
+    def test_no_recovery_when_disabled(self):
+        self.d["1"]["online"] = False
+        self.at(0)
+        self.at(301)
+        self.d["1"]["online"] = True
+        self.assertFalse(self.at(302, recovery=False)["events"])
