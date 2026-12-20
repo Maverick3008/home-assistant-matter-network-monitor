@@ -38,6 +38,24 @@ class Analysis(unittest.TestCase):
     def at(self, t, **opts):
         return analyze(self.d, self.g, self.h, t, 0, {"grace": 0} | opts)
 
+    def test_reported_parent(self):
+        self.d["1"]["_thread"] = {4: 300, 63: 1234567}
+        self.d["2"]["_thread"] = {4: 300, 7: [{"0": 1234567, "13": True}]}
+        result = self.at(1)
+        self.assertNotIn("1234567", str(result))
+        row = result["rows"]["1"]
+        self.assertTrue(row["peer_reported"])
+        self.assertEqual(row["peer_id"], "2")
+        self.d["2"]["_thread"][4] = 301
+        self.assertIsNone(self.at(2)["rows"]["1"]["peer_id"])
+
+    def test_conflicting_parents(self):
+        self.d["1"]["_thread"] = {63: 123}
+        for key in ("2", "3"):
+            self.d[key] = {"online": True, "_thread": {7: [{0: 123, 13: True}]}}
+        self.g["nodes"].append({"id": "3", "role": "router"})
+        self.assertIsNone(self.at(1)["rows"]["1"]["peer"])
+
     def test_asymmetric(self):
         self.assertEqual(summarize(self.e), (1, -88))
 

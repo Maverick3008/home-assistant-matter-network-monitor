@@ -1,4 +1,4 @@
-# Matter Network Monitor · 0.1.0b3
+# Matter Network Monitor · 0.1.0b4
 
 Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
 
@@ -13,6 +13,16 @@ Für HACS dieses Repository unter **Benutzerdefinierte Repositories** als **Inte
 
 `https://github.com/Maverick3008/home-assistant-matter-network-monitor`
 
+## Raumkarte ab Beta 4
+
+In der Karte **Raumkarte** öffnen oder mit `view: map` direkt dort starten. Etagen und Räume folgen dem Home-Assistant-Geräteregister. **Anordnen** aktiviert den Ziehgriff, die Pfeile und die volle Zeilenbreite. Änderungen bleiben pro Browser und Benutzer lokal gespeichert. Die Karte ist schematisch. Plus und Minus ändern die Darstellungsgröße.
+
+- Raum antippen zum Eingrenzen. Gerät oder Router antippen für die Verbindungen und den Sensorverlauf. Gestrichelte Linien führen in einen anderen Raum. Blau markiert Router.
+- **Andere Router** zeigt gemischte Räume. Violett markiert Abweichungen erst bei mindestens drei zugeordneten Endgeräten und einer absoluten Mehrheit. Ein Gleichstand bleibt neutral. Bekannte Thread-Netze werden getrennt verglichen. Ohne Netzkennung ist der Vergleich vorläufig. Daraus entstehen keine zusätzlichen Push-Nachrichten.
+- **Gemeldet** erfordert einen passenden direkten Link und einen eindeutigen Kind-Eintrag anhand der erweiterten Adresse in der Router-Nachbartabelle. **Vermutet** bezeichnet einen einzelnen plausiblen Nachbarn. Widersprüche, fehlende Daten und externe Router können Zuordnungen verhindern. Die Karte zeigt Momentaufnahmen, keine Paketwege.
+- **Wechsel** zeigt Änderungen des erkannten Nachbarn in den letzten 24 Stunden. Auch eine geänderte Sichtbarkeit kann den Zähler beeinflussen. Bei Bridges gilt der niedrigste bekannte Batteriestand. Einzelwerte stehen in den Details.
+- Beim Update Integration neu starten bzw. Home Assistant neu starten und das Kartenmodul aktualisieren. Mit Beta 3 sind nur vorläufige Vergleiche über eindeutige Namen möglich.
+
 ## Batterie und Push ab Beta 3
 
 Die Karte zeigt gemeldete Batteriestände in Prozent. Der Filter **Batterie** sortiert niedrige Werte nach oben. Bis einschließlich 20 % erscheint eine farbige Markierung. Das ist eine Anzeige ohne zusätzliche Push-Warnung. Fehlende Messungen erscheinen als unbekannt. Batterien hinter einer Bridge stehen in deren Details, sofern Home Assistant die jeweiligen Matter-Batteriesensoren bereitstellt. Bei einem Kartenupdate den Versionsparameter der Modul-URL aktualisieren.
@@ -23,7 +33,7 @@ Der Verbindungsstatus trägt den Gerätenamen mit dem Zusatz „Matter-Verbindun
 
 ## Dashboard
 
-Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b3` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
+Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b4` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
 
 ```yaml
 type: custom:matter-network-monitor

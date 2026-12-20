@@ -65,6 +65,9 @@ def discover(hass, entry, client):
             area=area.name if area else None,
             floor=floor.name if floor else None,
             online=node.available,
+            _thread={
+                key: node.node_data.attributes.get(f"0/53/{key}") for key in (4, 7, 63)
+            },
             child_batteries=sorted(children.get(str(node.node_id), [])),
             **battery(
                 node.node_data.attributes,

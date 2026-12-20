@@ -9,6 +9,8 @@ class MatterMonitorCard extends HTMLElement {
   }
   setConfig(config) {
     this.config = config;
+    this.view = config.view === "map" ? "Raumkarte" : "Übersicht";
+    this.map = {filter:"Alle", floor:"", zoom:0};
     this.area = config.area || "";
     this.refs = [];
   }
@@ -49,7 +51,266 @@ class MatterMonitorCard extends HTMLElement {
       return;
     this.batteryRefs = batteries;
     this.refs = refs;
-    this.draw();
+    if (!this.dragging) this.draw();
+  }
+  roomMap(card, rows, add, charge, color) {
+    const m = this.map;
+    const root = this.shadowRoot;
+    const key = "matter-layout-4:" + (this.config.entity || "sensor.matter_network_health") + ":" + (this.h.user?.id || "");
+    if (!m.layout) {
+      try { m.layout = JSON.parse(localStorage.getItem(key)); } catch {}
+      m.layout ||= {};
+    }
+    const save = () => {
+      try { localStorage.setItem(key, JSON.stringify(m.layout)); }
+      catch { m.temporary = true; }
+      this.draw();
+    };
+    const btn = (parent, text, click, active = false) => {
+      const el = add(parent, "button", text, active ? "active" : "");
+      el.onclick = click;
+      return el;
+    };
+    const change = (values) => {
+      Object.assign(m, values);
+      this.draw();
+    };
+    const room = r => r.area || "Ohne Raum";
+    const floor = r => r.floor || "Ohne Etage";
+    const router = r => ["router","leader"].includes(r.role);
+    const leaf = r => ["end_device","sleepy_end_device","reed"].includes(r.role) && r.network === "thread";
+    const byId = new Map(rows.map(r => [String(r.node_id), r]));
+    const resolve = (id, name) => {
+      if (id !== undefined) return id == null ? null : byId.get(String(id));
+      // Beta 3 only exposed names. Avoid merging duplicate or generic labels.
+      const hits = rows.filter(r => r.name === name);
+      return hits.length === 1 && !["Border Router","Unbekannter Nachbar"].includes(name) ? hits[0] : null;
+    };
+    const rooms = new Map();
+    for (const r of rows) {
+      const id = JSON.stringify([floor(r),room(r)]);
+      if (!rooms.has(id)) rooms.set(id, []);
+      rooms.get(id).push(r);
+      r.roomKey = id;
+      const p = resolve(r.peer_id, r.peer);
+      if (r.online && leaf(r) && p?.online && router(p)) {
+        r.parent = p;
+      }
+    }
+    for (const r of rows) {
+      if (r.parent) r.cross = !!(r.area && r.parent.area && r.parent.roomKey !== r.roomKey);
+    }
+    for (const group of rooms.values()) {
+      if (!group[0].area) continue;
+      const sets = new Map();
+      for (const r of group.filter(r => r.parent)) {
+        const mesh = r.mesh_group ?? r.parent.mesh_group ?? "?";
+        if (!sets.has(mesh)) sets.set(mesh, []);
+        sets.get(mesh).push(r);
+      }
+      for (const set of sets.values()) {
+        const counts = new Map();
+        for (const r of set) counts.set(r.parent,(counts.get(r.parent)||0)+1);
+        const [main,n] = [...counts].sort((a,b)=>b[1]-a[1])[0];
+        if (counts.size < 2) continue;
+        for (const r of set) {
+          r.mixed = true;
+          if (set.length >= 3 && n > set.length/2 && r.parent !== main)
+            r.other = main.name + " (" + n + "/" + set.length + ")";
+        }
+      }
+    }
+    const bad = r => !r.online || r.weak || r.unstable || r.quality <= 1 && r.quality != null || r.lowest <= 20;
+    const signal = r => !r.online ? "Offline" : (["Kritisch","Schwach","Mittel","Stark"][r.quality] || "Unbekannt") +
+      (r.rssi == null ? "" : " · " + r.rssi + " dBm");
+    const tint = r => r.online ? color(r.quality) : "#cf4050";
+    add(root,"style",`
+      .mapbar,.roomsTitle,.device,.layout,.route,.chiprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .mapbar{justify-content:space-between;margin:10px 0}
+      .mapbar select{width:auto;flex:1}
+      .atlas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--unit)),1fr));gap:12px;align-items:start}
+      .room,.focus{min-width:0;border:1px solid var(--edge);border-radius:18px;padding:12px;background:color-mix(in srgb,var(--wash) 58%,transparent);overflow-wrap:anywhere}
+      .room.wide{grid-column:1/-1}
+      .roomsTitle{justify-content:space-between;margin:0 0 7px}
+      .roomsTitle button{font-weight:700;font-size:16px;text-align:left;background:none;padding:3px;overflow-wrap:anywhere}
+      .device{width:100%;text-align:left;flex-wrap:nowrap;border:1px solid var(--edge);background:var(--card-background-color,#fff);padding:10px;border-radius:12px;margin:6px 0 0;white-space:normal;line-height:1.35}
+      .device .info{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600;font-size:var(--size)}
+      .device small{font-weight:400;margin-top:3px}
+      .device.router{border-left:4px solid #498cd5}
+      .device.picked,.focus{border-color:#189986;box-shadow:0 0 0 1px #189986}
+      .device:hover{border-color:#189986}
+      .focus{margin:14px 0;padding:16px}
+      .route{flex-wrap:nowrap;margin:10px 0}
+      .route button{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal;background:var(--card-background-color,#fff);border:1px solid var(--edge);border-radius:12px}
+      .route span{width:23%;text-align:center;font-size:11px}
+      .route i{display:block;border-top:3px solid;margin:4px 0}
+      .violet{color:light-dark(#7342be,#cda6ff);font-weight:600!important}
+      .layout{margin:10px 0}
+      .chiprow{margin:8px 0}
+      .chiprow button{font-size:12px}
+      h3{margin:20px 0 9px;font-size:15px}
+      .mapnote{padding:10px 0}
+      .layout button:disabled{opacity:.4}
+      .move{touch-action:none;cursor:grab}
+      .target{outline:2px dashed #249b8d}
+      .device .charge{flex:none}
+      .device .charge em{margin-right:2px}
+      @container(max-width:410px){.device .charge em{display:none}.room{padding:9px}.mapbar select{width:100%}.route button{padding:6px;font-size:12px}}
+    `);
+    const floors = [...new Set(rows.map(floor))].sort((a,b)=>a.localeCompare(b,"de"));
+    if (!floors.includes(m.floor)) m.floor = "";
+    const bar = add(card,"div",null,"mapbar");
+    const select = add(bar,"select");
+    select.setAttribute("aria-label","Etage");
+    for (const f of ["",...floors]) add(select,"option",f || "Alle Etagen").value=f;
+    select.value=m.floor;
+    select.onchange=()=>change({floor:select.value, selected:null, room:null});
+    btn(bar,m.edit ? "Fertig" : "Anordnen",()=>change({edit:!m.edit,selected:null,room:null,filter:"Alle"}),m.edit);
+    const zoom = add(bar,"div",null,"chiprow");
+    for (const delta of [-1,1]) {
+      const b = btn(zoom,delta===1?"＋":"−",()=>change({zoom:m.zoom+delta}));
+      b.title=delta===1?"Räume vergrößern":"Räume verkleinern";
+      b.disabled=Math.abs(m.zoom+delta)>2;
+    }
+    if (m.edit) {
+      add(card,"small","Am Griff ziehen oder Pfeile nutzen. Die Anordnung gilt für diesen Browser.");
+      btn(card,"Anordnung zurücksetzen",()=>{m.layout={};save()});
+      if(m.temporary) add(card,"small","Speichern im Browser nicht möglich.");
+    } else {
+      const filters = add(card,"div",null,"chiprow");
+      for (const f of ["Alle","Auffällig","Andere Router","Raumübergreifend","Batterie ≤ 20 %","Wechsel"])
+        btn(filters,f,()=>change({filter:f,selected:null,room:null}),m.filter===f);
+    }
+    const selected = byId.get(m.selected);
+    const choose = r => {
+      change({selected:String(r.node_id),room:null});
+      root.querySelector(".focus")?.scrollIntoView({block:"nearest"});
+    };
+    const related = new Set();
+    if (selected) {
+      const s = selected;
+      const focus = add(card,"div",null,"focus");
+      const top = add(focus,"div",null,"roomsTitle");
+      add(top,"div",s.name + " · " + room(s));
+      btn(top,"Schließen",()=>change({selected:null}));
+      add(focus,"small", (router(s)?"Router · ":"") + signal(s) + " · " + (s.moves||0) + " Nachbarwechsel in 24 h" +
+        (s.last_move ? " · zuletzt " + new Date(s.last_move*1000).toLocaleString("de-DE") : ""));
+      if (s.other) add(focus,"small","Häufigster Router im Raum · " + s.other,"violet");
+      if (s.other && (bad(s) || s.quality===2))
+        add(focus,"small","Empfang am Gerät und Standort des Routers prüfen. Eine abweichende Verbindung allein ist kein Fehler.");
+      const route = (from,to,link,note) => {
+        const line = add(focus,"div",null,"route");
+        const endpoint = r => {
+          related.add(r);
+          const b = btn(line,r.name,()=>choose(r));
+          add(b,"small",room(r));
+        };
+        endpoint(from);
+        const mid=add(line,"span",link.rssi == null ? "–" : link.rssi+" dBm");
+        const wire=add(mid,"i");
+        wire.style.borderColor=tint(link);
+        if(from.area && to.area && from.roomKey!==to.roomKey) wire.style.borderTopStyle="dashed";
+        add(mid,"div",note);
+        endpoint(to);
+      };
+      for (const r of rows.filter(r=>r.parent && (r===s || r.parent===s)))
+        route(r,r.parent,r,r.peer_reported?"Gemeldet":"Vermutet");
+      if(s.online) for(const link of s.links || []) {
+        const dest=resolve(link.node_id,link.name);
+        if(dest && !related.has(dest)) route(s,dest,{...link,online:true},"Nachbar");
+        else if(!dest) add(focus,"small","Nachbar · "+link.name);
+      }
+      if(!related.size) add(focus,"small","Keine eindeutige Verbindung zu einem erfassten Router.");
+      for(const cell of s.cells) add(focus,"small",cell.name+" · "+(cell.level==null?"–":cell.level+" %"));
+      btn(focus,"Sensor & Verlauf",()=>this.dispatchEvent(new CustomEvent("hass-more-info",{
+        bubbles:true,composed:true,detail:{entityId:this.config.nodes?.[s.node_id] || "sensor.matter_link_"+s.node_id}
+      })));
+    }
+    const show = r => {
+      if (m.room && m.room!==r.roomKey) return false;
+      switch(m.filter) {
+        case "Auffällig": return bad(r);
+        case "Andere Router": return r.mixed;
+        case "Raumübergreifend": return r.cross;
+        case "Batterie ≤ 20 %": return r.lowest<=20;
+        case "Wechsel": return r.moves>0;
+        default: return true;
+      }
+    };
+    if(m.room && !rooms.has(m.room)) m.room=null;
+    if(m.room) btn(card,"Alle Räume anzeigen",()=>change({room:null}));
+    add(card,"small","Blau · Router   /   Violett · abweichend von der Mehrheit   /   Gestrichelt · anderer Raum","mapnote");
+    add(card,"small","Vermutet = eindeutiger Nachbar. Gemeldet = zusätzlich in der Kindtabelle des Routers. Vergleich bei fehlender Netzkennung vorläufig.");
+    let visible=0;
+    for (const f of floors) {
+      if(m.floor && m.floor!==f) continue;
+      const ids=[...rooms.keys()].filter(id=>floor(rooms.get(id)[0])===f);
+      const layout=m.layout[JSON.stringify([f])] ||= {order:[],wide:[]};
+      const index=id=>layout.order.includes(id)?layout.order.indexOf(id):Infinity;
+      ids.sort((a,b)=>index(a)-index(b)||room(rooms.get(a)[0]).localeCompare(room(rooms.get(b)[0]),"de"));
+      let grid;
+      const move=(i,j)=>{
+        if(j<0 || j>=ids.length || i===j) return;
+        ids.splice(j,0,...ids.splice(i,1));
+        layout.order=ids;
+        save();
+      };
+      ids.forEach((id,i)=>{
+        const group=rooms.get(id);
+        const list=group.filter(show).sort((a,b)=>Number(router(b))-Number(router(a)));
+        if(!list.length) return;
+        if(!grid){
+          add(card,"h3",f);
+          grid=add(card,"div",null,"atlas");
+          grid.style.setProperty("--size",(13+m.zoom)+"px");
+          grid.style.setProperty("--unit", (294 + 52*m.zoom)+"px");
+        }
+        visible+=list.length;
+        const wide=layout.wide.includes(id);
+        const box=add(grid,"div",null,"room"+(wide?" wide":""));
+        box.dataset.index=i;
+        const title=add(box,"div",null,"roomsTitle");
+        btn(title,room(list[0]),()=>change({room:m.room?null:id,selected:null})).disabled=m.edit;
+        add(title,"small",list.length+" / "+group.length);
+        if(m.edit){
+          const tools=add(box,"div",null,"layout");
+          const handle=btn(tools,"⠿",()=>{});
+          handle.className="move";
+          handle.title="Raum verschieben";
+          let target;
+          handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);this.dragging=true};
+          handle.onpointermove=e=>{
+            if(!handle.hasPointerCapture(e.pointerId)) return;
+            target?.classList.remove("target");
+            target=root.elementFromPoint(e.clientX,e.clientY)?.closest(".room");
+            if(target?.parentNode!==grid) target=null;
+            target?.classList.add("target");
+          };
+          handle.onpointerup=()=>{this.dragging=false;if(target) move(i,Number(target.dataset.index));target?.classList.remove("target");target=null};
+          handle.onlostpointercapture=()=>{this.dragging=false;target?.classList.remove("target");target=null};
+          btn(tools,"←",()=>move(i,i-1)).disabled=!i;
+          btn(tools,"→",()=>move(i,i+1)).disabled=i===ids.length-1;
+          btn(tools,wide?"Normal":"Breit",()=>{
+            layout.wide=wide?layout.wide.filter(x=>x!==id):[...layout.wide,id];save();
+          });
+          return;
+        }
+        if(group.some(r=>r.mixed)) add(box,"small",group.some(r=>r.other)?"Mehrere Router":"Mehrere Router · keine Mehrheit");
+        for (const r of list) {
+          const b=btn(box,null,()=>choose(r));
+          b.className="device"+(router(r)?" router":"")+(r===selected||related.has(r)?" picked":"");
+          add(b,"b").style.background=tint(r);
+          const info=add(b,"div",r.name,"info");
+          add(info,"small",router(r)?(r.online?"Router · "+rows.filter(n=>n.parent===r).length+" zugeordnet":"Router · Offline"):signal(r));
+          if(r.parent) add(info,"small",(r.peer_reported?"Gemeldet · ":"Vermutet · ")+r.parent.name+(r.cross?" · "+room(r.parent):""));
+          else if(leaf(r)&&r.online) add(info,"small",r.peer?"Nachbar · "+r.peer:"Router unbekannt");
+          if(r.other) add(info,"small","Abweichend · meist "+r.other,"violet");
+          if(r.moves) add(info,"small",r.moves+" Wechsel · 24 h");
+          if(r.has || r.cells.length) charge(b,r.lowest<=100?r.lowest:null);
+        }
+      });
+    }
+    if(!visible) add(card,"p","Keine passenden Geräte");
   }
   draw() {
     const root = this.shadowRoot;
@@ -180,6 +441,78 @@ class MatterMonitorCard extends HTMLElement {
         };
       }
     };
+    const color = (q) =>
+      ["#ce4252", "#df6734", "#d49d24", "#179884"][q] || "#8899a6";
+    const rank = (r) =>
+      !r.online ? 0 : r.weak || r.unstable ? 1 : (r.quality ?? 4);
+    const read = (id) => {
+      const state = this.h.states[id];
+      if (
+        state?.attributes?.device_class !== "battery" ||
+        state.attributes.unit_of_measurement !== "%" ||
+        !state.state?.trim()
+      )
+        return null;
+      const value = Number(state.state);
+      return Number.isFinite(value) && value >= 0 && value <= 100
+        ? value
+        : null;
+    };
+    const charge = (parent, num) => {
+      const el = add(
+        parent,
+        "span",
+        null,
+        "charge" + (num != null && num <= 20 ? " low" : ""),
+      );
+      const bar = add(el, "em");
+      const fill = add(bar, "span");
+      fill.style.width = (num ?? 0) + "%";
+      fill.style.background =
+        num <= 20 ? "#d54c36" : num <= 40 ? "#db951c" : "#199a85";
+      add(el, "span", num == null ? "Unbekannt" : num + " %");
+      el.title = "Batteriestand";
+      el.setAttribute("aria-label", "Batteriestand " + el.textContent);
+    };
+    let rows = nodes
+      .filter((n) => n?.attributes?.name && n.state !== "unavailable")
+      .map(({ attributes: r }) => {
+        const fallback = this.config.batteries?.[r.node_id];
+        const has = r.has_battery ?? (r.battery != null || !!fallback);
+        const value = r.online
+          ? "battery" in r
+            ? r.battery
+            : read(fallback)
+          : null;
+        const cells = (
+          r.child_batteries ??
+          this.config.child_batteries?.[r.node_id] ??
+          []
+        )
+          .map((id) => ({
+            name: this.h.states[id]?.attributes.friendly_name || id,
+            level: r.online ? read(id) : null,
+          }))
+          .sort((a, b) => (a.level ?? 101) - (b.level ?? 101));
+        return {
+          ...r,
+          has,
+          value,
+          cells,
+          lowest: Math.min(value ?? 101, cells[0]?.level ?? 101),
+        };
+      })
+      .sort(
+        (a, b) =>
+          (this.mode === "Batterie"
+            ? a.lowest - b.lowest
+            : rank(a) - rank(b)) || a.name.localeCompare(b.name),
+      );
+    tabs(["Übersicht","Raumkarte"], "view", v=>v);
+    if (this.view === "Raumkarte") {
+      this.roomMap(card, rows, add, charge, color);
+      return;
+    }
     tabs([24, 168, 720], "hours", (v) =>
       v === 24 ? "24 Std." : v / 24 + " Tage",
     );
@@ -250,73 +583,6 @@ class MatterMonitorCard extends HTMLElement {
     );
     const count = add(card, "small", null, "total");
     const section = add(card, "section");
-    const color = (q) =>
-      ["#ce4252", "#df6734", "#d49d24", "#179884"][q] || "#8899a6";
-    const rank = (r) =>
-      !r.online ? 0 : r.weak || r.unstable ? 1 : (r.quality ?? 4);
-    const read = (id) => {
-      const state = this.h.states[id];
-      if (
-        state?.attributes?.device_class !== "battery" ||
-        state.attributes.unit_of_measurement !== "%" ||
-        !state.state?.trim()
-      )
-        return null;
-      const value = Number(state.state);
-      return Number.isFinite(value) && value >= 0 && value <= 100
-        ? value
-        : null;
-    };
-    const charge = (parent, num) => {
-      const el = add(
-        parent,
-        "span",
-        null,
-        "charge" + (num != null && num <= 20 ? " low" : ""),
-      );
-      const bar = add(el, "em");
-      const fill = add(bar, "span");
-      fill.style.width = (num ?? 0) + "%";
-      fill.style.background =
-        num <= 20 ? "#d54c36" : num <= 40 ? "#db951c" : "#199a85";
-      add(el, "span", num == null ? "Unbekannt" : num + " %");
-      el.title = "Batteriestand";
-      el.setAttribute("aria-label", "Batteriestand " + el.textContent);
-    };
-    let rows = nodes
-      .filter((n) => n?.attributes?.name && n.state !== "unavailable")
-      .map(({ attributes: r }) => {
-        const fallback = this.config.batteries?.[r.node_id];
-        const has = r.has_battery ?? (r.battery != null || !!fallback);
-        const value = r.online
-          ? "battery" in r
-            ? r.battery
-            : read(fallback)
-          : null;
-        const cells = (
-          r.child_batteries ??
-          this.config.child_batteries?.[r.node_id] ??
-          []
-        )
-          .map((id) => ({
-            name: this.h.states[id]?.attributes.friendly_name || id,
-            level: r.online ? read(id) : null,
-          }))
-          .sort((a, b) => (a.level ?? 101) - (b.level ?? 101));
-        return {
-          ...r,
-          has,
-          value,
-          cells,
-          lowest: Math.min(value ?? 101, cells[0]?.level ?? 101),
-        };
-      })
-      .sort(
-        (a, b) =>
-          (this.mode === "Batterie"
-            ? a.lowest - b.lowest
-            : rank(a) - rank(b)) || a.name.localeCompare(b.name),
-      );
     for (const r of rows) {
       if (
         (this.area && this.area !== (r.area || "Ohne Raum")) ||

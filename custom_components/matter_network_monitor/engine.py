@@ -33,6 +33,35 @@ def summarize(edge):
     )
 
 
+def thread_evidence(devices, routers):
+    """Match child flags locally. Never publish PAN IDs or extended addresses."""
+    meshes = {}
+    groups = {}
+    parents = defaultdict(set)
+    addresses = {}
+    for i, d in devices.items():
+        data = d.get("_thread", {})
+        pan = data.get(4)
+        if type(pan) is int and 0 < pan < 2**64 - 1:
+            groups[i] = meshes.setdefault(pan, i)
+        if not d["online"]:
+            continue
+        address = data.get(63)
+        if type(address) is int and 0 < address < 2**64 - 1:
+            addresses[address] = i if address not in addresses else None
+        table = data.get(7)
+        if i not in routers or not isinstance(table, list):
+            continue
+        for row in table:
+            if not isinstance(row, dict):
+                continue
+            child = row.get("13", row.get(13, row.get("isChild")))
+            addr = row.get("0", row.get(0, row.get("extAddress")))
+            if child is True and type(addr) is int:
+                parents[addr].add(i)
+    return groups, {i: parents[a] for a, i in addresses.items() if i and a in parents}
+
+
 def analyze(devices, graph, history, now, start, options):
     cfg = DEFAULT | options
     ready = now - start >= cfg["grace"] * 60
@@ -43,6 +72,7 @@ def analyze(devices, graph, history, now, start, options):
         if n.get("role") in ROUTERS or n.get("kind") == "border_router"
     }
     borders = {i for i, n in topo.items() if n.get("kind") == "border_router"}
+    groups, reports = thread_evidence(devices, routers)
     nearby = defaultdict(dict)
     for e in graph.get("connections", []):
         a, b = e["source"], e["target"]
@@ -88,7 +118,15 @@ def analyze(devices, graph, history, now, start, options):
         observed = {k: v for k, v in links.items() if v[0] is not None}
         best = max(observed, key=lambda k: observed[k][0], default=None)
         quality, rssi = observed.get(best, (None, None))
+        candidates = reports.get(i, set()) if leaf else set()
         peer = next(iter(links)) if leaf and len(links) == 1 else None
+        if candidates:
+            parent = next(iter(candidates))
+            peer = parent if len(candidates) == 1 and parent in links else None
+        if peer and i in groups and peer in groups and groups[i] != groups[peer]:
+            peer = None
+        if peer:
+            quality, rssi = links[peer]
         online = d["online"]
         if not online:
             quality = rssi = peer = None
@@ -149,7 +187,7 @@ def analyze(devices, graph, history, now, start, options):
             )
         rows[i] = dict(
             node_id=i,
-            **d,
+            **{key: val for key, val in d.items() if key != "_thread"},
             role=role,
             network=n.get("network_type"),
             quality=quality,
@@ -158,12 +196,21 @@ def analyze(devices, graph, history, now, start, options):
             down=down,
             unstable=unstable,
             peer=label(peer) if peer else None,
+            peer_id=peer if peer in devices and peer in routers else None,
+            peer_reported=bool(peer and candidates),
+            mesh_group=groups.get(i),
+            last_move=h["moves"][-1] if h["moves"] else None,
             neighbors=len(nearby[i]),
             moves=len(h["moves"]),
             failures=len(h["fail"]),
             since=h.get("since"),
             links=[
-                {"name": label(k), "quality": q, "rssi": s}
+                {
+                    "name": label(k),
+                    "quality": q,
+                    "rssi": s,
+                    "node_id": k if k in devices else None,
+                }
                 for k, (q, s) in links.items()
             ],
         )
