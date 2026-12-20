@@ -103,19 +103,23 @@ class MatterMonitorCard extends HTMLElement {
     for (const group of rooms.values()) {
       if (!group[0].area) continue;
       const sets = new Map();
-      for (const r of group.filter(r => r.parent)) {
-        const mesh = r.mesh_group ?? r.parent.mesh_group ?? "?";
+      for (const r of group.filter(r => r.online && leaf(r) && (r.parent || r.peer))) {
+        const mesh = r.mesh_group ?? r.parent?.mesh_group ?? "?";
         if (!sets.has(mesh)) sets.set(mesh, []);
         sets.get(mesh).push(r);
       }
       for (const set of sets.values()) {
         const counts = new Map();
-        for (const r of set) counts.set(r.parent,(counts.get(r.parent)||0)+1);
+        for (const r of set) {
+          if (r.parent) counts.set(r.parent,(counts.get(r.parent)||0)+1);
+        }
+        if (!counts.size) continue;
         const [main,n] = [...counts].sort((a,b)=>b[1]-a[1])[0];
-        if (counts.size < 2) continue;
+        if (counts.size < 2 && !set.some(r => !r.parent)) continue;
         for (const r of set) {
           r.mixed = true;
-          if (set.length >= 3 && n > set.length/2 && r.parent !== main)
+          r.unresolved = counts.size < 2;
+          if (r.parent && set.length >= 3 && n > set.length/2 && r.parent !== main)
             r.other = main.name + " (" + n + "/" + set.length + ")";
         }
       }
@@ -143,7 +147,7 @@ class MatterMonitorCard extends HTMLElement {
       .route{flex-wrap:nowrap;margin:10px 0}
       .route button{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal;background:var(--card-background-color,#fff);border:1px solid var(--edge);border-radius:12px}
       .route span{width:23%;text-align:center;font-size:11px}
-      .route i{display:block;border-top:3px solid;margin:4px 0}
+      .route i{display:block;background:none;border-radius:0;border-top:3px solid;margin:4px 0}
       .violet{color:light-dark(#7342be,#cda6ff);font-weight:600!important}
       .layout{margin:10px 0}
       .chiprow{margin:8px 0}
@@ -220,6 +224,7 @@ class MatterMonitorCard extends HTMLElement {
         if(dest && !related.has(dest)) route(s,dest,{...link,online:true},"Nachbar");
         else if(!dest) add(focus,"small","Nachbar · "+link.name);
       }
+      if(!related.size && s.peer) add(focus,"small","Nachbar · "+s.peer);
       if(!related.size) add(focus,"small","Keine eindeutige Verbindung zu einem erfassten Router.");
       for(const cell of s.cells) add(focus,"small",cell.name+" · "+(cell.level==null?"–":cell.level+" %"));
       btn(focus,"Sensor & Verlauf",()=>this.dispatchEvent(new CustomEvent("hass-more-info",{
@@ -230,7 +235,7 @@ class MatterMonitorCard extends HTMLElement {
       if (m.room && m.room!==r.roomKey) return false;
       switch(m.filter) {
         case "Auffällig": return bad(r);
-        case "Andere Router": return r.mixed;
+        case "Andere Router": return r.mixed && !r.unresolved;
         case "Raumübergreifend": return r.cross;
         case "Batterie ≤ 20 %": return r.lowest<=20;
         case "Wechsel": return r.moves>0;
@@ -295,7 +300,8 @@ class MatterMonitorCard extends HTMLElement {
           });
           return;
         }
-        if(group.some(r=>r.mixed)) add(box,"small",group.some(r=>r.other)?"Mehrere Router":"Mehrere Router · keine Mehrheit");
+        if(group.some(r=>r.mixed)) add(box,"small",group.some(r=>r.other)?"Mehrere Router":
+          group.some(r=>r.unresolved)?"Zuordnung unvollständig":"Mehrere Router · keine Mehrheit");
         for (const r of list) {
           const b=btn(box,null,()=>choose(r));
           b.className="device"+(router(r)?" router":"")+(r===selected||related.has(r)?" picked":"");

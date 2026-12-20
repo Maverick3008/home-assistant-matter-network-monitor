@@ -53,7 +53,7 @@ with sync_playwright() as p:
           {name:"West",peer_id:"5",battery:0},
           {name:"Dose",role:"router",area:"Flur"},
           {name:"Dose",role:"router",area:"Küche"},
-          {name:"Ost",peer:"Dose"}
+          {name:"Ost",area:"Küche",peer:"Dose"}
         ];
         items.forEach((v,i)=>states["sensor.matter_link_"+(i+1)]={
           state:"strong",attributes:{node_id:i+1,area:"Flur",floor:"EG",
@@ -85,7 +85,7 @@ with sync_playwright() as p:
         print("Room map OK", w)
     page.evaluate("""() => {
         const card = document.querySelector("matter-network-monitor");
-        card.h.states["sensor.matter_link_2"].attributes.peer_id=null;
+        card.h.states["sensor.matter_link_6"].attributes.area="Flur";
         card.draw();
     }""")
     assert page.locator(".violet").count() == 0
