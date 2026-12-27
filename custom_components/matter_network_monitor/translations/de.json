@@ -24,6 +24,8 @@
           "load": "Hinweis ab so vielen Endgeräten je Nachbar",
           "notices": "In Home Assistant benachrichtigen",
           "recovery": "Wiederverbindung melden",
+          "mute_weak": "Nur Signalwarnungen dauerhaft ausschalten (alle Empfänger)",
+          "mute_all": "Alle Gerätewarnungen dauerhaft ausschalten (hat Vorrang)",
           "push": "Push an diese Geräte (Mehrfachauswahl)"
         }
       }

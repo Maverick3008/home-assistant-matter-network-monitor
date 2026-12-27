@@ -8,7 +8,7 @@ sys.path.insert(
         Path(__file__).resolve().parents[1] / "custom_components/matter_network_monitor"
     ),
 )
-from engine import analyze, summarize, trend
+from engine import analyze, match_action, notification_batches, summarize, trend
 
 
 class Analysis(unittest.TestCase):
@@ -70,6 +70,56 @@ class Analysis(unittest.TestCase):
         self.assertEqual(r["weak"], 1)
         self.assertIn("Küche", r["tips"][0])
         self.assertFalse(self.at(2100)["events"])
+
+    def test_silent_weak_still_reports_outage(self):
+        opts = {"muted": {"1": "weak"}}
+        self.at(0, **opts)
+        self.g["collected_at"] = 2
+        report = self.at(2000, **opts)
+        self.assertEqual(report["weak"], 1)
+        self.assertTrue(report["tips"])
+        self.assertFalse(report["events"])
+        self.assertFalse(self.at(2001)["events"])
+        self.d["1"]["online"] = False
+        self.at(2010, **opts)
+        self.assertIn("Offline", self.at(2400, **opts)["events"][0])
+        self.d["1"]["online"] = True
+        self.assertIn("Wieder online", self.at(2500, **opts)["events"][0])
+
+    def test_all_silent_only_for_selected_node(self):
+        opts = {"muted": {"1": "all"}, "repeats": 1}
+        for device in self.d.values():
+            device["online"] = False
+        self.at(1, **opts)
+        result = self.at(302, **opts)
+        self.assertEqual(result["offline"], 2)
+        self.assertEqual(len(result["events"]), 2)
+        self.assertTrue(all("Dose" in msg for msg in result["events"]))
+        self.d["1"]["online"] = True
+        self.assertFalse(self.at(310, **opts)["events"])
+
+    def test_actions_are_per_alert(self):
+        result = {
+            "events": ["Weak A", "Offline", "Weak B"],
+            "weak_alerts": {0: "1", 2: "2"},
+        }
+        history = {"1": {}, "2": {}}
+        batches = notification_batches(result, history, iter(["a", "b"]).__next__)
+        self.assertEqual(batches[0], ("Offline", []))
+        a = batches[1][1][0]["action"]
+        b = batches[2][1][1]["action"]
+        self.assertEqual(match_action(a, history), ("1", "weak"))
+        self.assertEqual(match_action(b, history), ("2", "all"))
+        del history["1"]["action_token"]
+        for invalid in [a, None, "MNM_all_", "MNM_on_b", "other", 12]:
+            self.assertIsNone(match_action(invalid, history))
+
+    def test_weak_event_is_actionable(self):
+        self.at(0)
+        self.g["collected_at"] = 2
+        result = self.at(2000)
+        self.assertEqual(result["weak_alerts"], {0: "1"})
+        self.assertEqual(len(notification_batches(result, self.h, lambda: "x")), 1)
 
     def test_grace(self):
         self.d["1"]["online"] = False

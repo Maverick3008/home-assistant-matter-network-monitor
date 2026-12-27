@@ -1,4 +1,4 @@
-# Matter Network Monitor · 0.1.0b4
+# Matter Network Monitor · 0.1.0b5
 
 Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
 
@@ -12,6 +12,18 @@ Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die
 Für HACS dieses Repository unter **Benutzerdefinierte Repositories** als **Integration** hinzufügen und bei Bedarf die Vorabversion auswählen. Nach dem Download mit Schritt 2 fortfahren.
 
 `https://github.com/Maverick3008/home-assistant-matter-network-monitor`
+
+## Warnungen pro Gerät ab Beta 5
+
+Eine bestätigte schwache Verbindung löst pro Gerät eine eigene Push-Nachricht aus. Auf dem iPhone die Nachricht gedrückt halten, auf Android die Benachrichtigung aufklappen. Die Auswahl gilt dauerhaft für alle Empfänger und für Meldungen in Home Assistant.
+
+- **Signalwarnungen dauerhaft aus** lässt Ausfälle und Wiederverbindungen aktiv.
+- **Dieses Gerät dauerhaft stummschalten** unterdrückt zusätzlich Ausfälle, wiederholte Ausfälle und Wiederverbindungen dieses Geräts.
+- Die erste Auswahl für die jeweilige Warnung gilt. Alte Schaltflächen können eine spätere Änderung nicht überschreiben. Bereits versandte Nachrichten bleiben unverändert.
+- In der Home-Assistant-Glocke führt ein Link zur Integration. Unter **Konfigurieren** lassen sich die beiden Ausschlusslisten bearbeiten. Bei Überschneidungen hat der vollständige Ausschluss Vorrang.
+- Als Administrator in der Kartenübersicht ein Gerät aufklappen oder in der Raumkarte antippen. Unter **Stumm** findest du ausgeschlossene Geräte und kannst ihre Warnungen wieder aktivieren.
+
+Der Monitor speichert die Auswahl im Integrationseintrag. Neustarts und Namensänderungen behalten sie bei. Die Netzwerkanalyse, Optimierungstipps, andere Automationen und Warnungen zum Gesamtnetz laufen weiter. Beim Update Home Assistant neu starten und das Kartenmodul aktualisieren.
 
 ## Raumkarte ab Beta 4
 
@@ -33,7 +45,7 @@ Der Verbindungsstatus trägt den Gerätenamen mit dem Zusatz „Matter-Verbindun
 
 ## Dashboard
 
-Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b4` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
+Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b5` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
 
 ```yaml
 type: custom:matter-network-monitor

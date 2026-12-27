@@ -111,6 +111,20 @@ async def run(path):
             assert "Wieder online" in notices(h)[DOMAIN]["message"]
             assert h.states.get("sensor.matter_link_9").attributes["frame_error"] == 4
             assert sorted(pushes) == ["mobile_app_second"] * 2 + ["mobile_app_test"] * 2
+            m.history["9"]["action_token"] = "test"
+            h.bus.async_fire(
+                "mobile_app_notification_action", {"action": "MNM_all_test"}
+            )
+            await h.async_block_till_done()
+            assert e.data["muted"][m.identities["9"]] == "all"
+            assert "action_token" not in m.history["9"]
+            await h.services.async_call(
+                DOMAIN,
+                "set_notifications",
+                {"node_id": "9", "mode": "on"},
+                blocking=True,
+            )
+            assert e.data["muted"] == {}
             client.connection.connected = False
             await m.async_refresh()
             assert h.states.get("sensor.matter_network_health").state == "unavailable"

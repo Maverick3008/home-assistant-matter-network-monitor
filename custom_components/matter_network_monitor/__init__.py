@@ -6,7 +6,9 @@ from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
 from time import time
+from uuid import uuid4
 
+import probatio as vol
 from homeassistant.components import persistent_notification
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
@@ -16,10 +18,20 @@ from homeassistant.helpers import (
     entity_registry,
     floor_registry,
 )
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .engine import DEFAULT, analyze, battery, diagnostics, recipients, trend
+from .engine import (
+    DEFAULT,
+    analyze,
+    battery,
+    diagnostics,
+    match_action,
+    notification_batches,
+    recipients,
+    trend,
+)
 
 DOMAIN = "matter_network_monitor"
 LOG = logging.getLogger(__name__)
@@ -62,6 +74,7 @@ def discover(hass, entry, client):
         name = (dev.name_by_user or dev.name) if dev else None
         result[str(node.node_id)] = dict(
             name=name or f"Matter #{node.node_id}",
+            _identity=dev.id if dev else f"{entry.entry_id}:{node.node_id}",
             area=area.name if area else None,
             floor=floor.name if floor else None,
             online=node.available,
@@ -145,6 +158,15 @@ class Monitor(DataUpdateCoordinator):
             raise UpdateFailed("Keine Matter-Knoten verfügbar")
         if not self.graph.get("nodes"):
             self.graph = {}
+        muted = self.config_entry.data.get("muted", {})
+        self.identities = {i: d.pop("_identity") for i, d in devices.items()}
+        self.settings["muted"] = {
+            i: muted[key] for i, key in self.identities.items() if key in muted
+        }
+        for i, identity in self.identities.items():
+            if self.history.get(i, {}).get("identity", identity) != identity:
+                self.history.pop(i, None)
+            self.history.setdefault(i, {})["identity"] = identity
         result = analyze(
             devices, self.graph, self.history, now, self.start, self.settings
         )
@@ -155,26 +177,64 @@ class Monitor(DataUpdateCoordinator):
             self.store.async_delay_save(lambda: self.history, 5)
             self.save_after = now + 300
         if result["events"]:
-            message = "\n\n".join(result["events"])
+            batches = notification_batches(result, self.history, lambda: uuid4().hex)
             if self.settings["notices"]:
+                message = "\n\n".join(result["events"])
+                if result["weak_alerts"]:
+                    message += (
+                        "\n\n[Warnungen für dieses Gerät verwalten]"
+                        "(/config/integrations/integration/matter_network_monitor)"
+                        " → Konfigurieren"
+                    )
                 persistent_notification.async_create(
                     self.hass, message, "Matter Network Monitor", DOMAIN
                 )
+            targets = recipients(self.settings.get("push"))
             await asyncio.gather(
-                *(
-                    self.send_push(target, message)
-                    for target in recipients(self.settings.get("push"))
-                )
+                *(self.send_batches(target, batches) for target in targets)
             )
         return result
 
-    async def send_push(self, target, message):
+    async def set_mode(self, node, mode):
+        identity = self.identities[node]
+        entry = self.config_entry
+        muted = dict(entry.data.get("muted", {}))
+        if mode == "on":
+            muted.pop(identity, None)
+        else:
+            muted[identity] = mode
+        self.history[node].pop("action_token", None)
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "muted": muted}
+        )
+        await self.store.async_save(self.history)
+        await self.async_request_refresh()
+
+    async def mobile_action(self, event):
+        match = match_action(event.data.get("action"), self.history)
+        if match and match[0] in self.identities:
+            await self.set_mode(*match)
+
+    async def change_notifications(self, call):
+        node = call.data["node_id"]
+        if node not in self.identities:
+            raise ValueError("Unbekanntes Matter-Gerät")
+        await self.set_mode(node, call.data["mode"])
+
+    async def send_batches(self, target, batches):
+        for message, actions in batches:
+            await self.send_push(target, message, actions)
+
+    async def send_push(self, target, message, actions):
+        payload = {"title": "Matter Network Monitor", "message": message}
+        if actions:
+            payload["data"] = {"actions": actions}
         try:
             async with asyncio.timeout(15):
                 await self.hass.services.async_call(
                     "notify",
                     target,
-                    {"title": "Matter Network Monitor", "message": message},
+                    payload,
                     blocking=True,
                 )
         except Exception as exc:  # noqa: BLE001 - individual notification integrations can raise arbitrary errors
@@ -198,6 +258,24 @@ async def async_setup_entry(hass, entry):
     monitor.history = await monitor.store.async_load() or {}
     await monitor.async_config_entry_first_refresh()
     entry.runtime_data = monitor
+    entry.async_on_unload(
+        hass.bus.async_listen("mobile_app_notification_action", monitor.mobile_action)
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "set_notifications",
+        monitor.change_notifications,
+        schema=vol.Schema(
+            {
+                vol.Required("node_id"): str,
+                vol.Required("mode"): vol.In(["on", "weak", "all"]),
+            }
+        ),
+    )
+    entry.async_on_unload(
+        lambda: hass.services.async_remove(DOMAIN, "set_notifications")
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

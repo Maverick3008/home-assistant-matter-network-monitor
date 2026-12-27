@@ -53,6 +53,40 @@ class MatterMonitorCard extends HTMLElement {
     this.refs = refs;
     if (!this.dragging) this.draw();
   }
+  notificationControls(parent, row, add) {
+    if (!row.notification_mode || !this.h.user?.is_admin) return;
+    const block = add(parent, "div", null, "notify-options");
+    const muted = row.notification_mode !== "on";
+    const status = add(block, "small", {
+      on: "Warnungen aktiv · Änderung gilt für alle Empfänger",
+      weak: "Signalwarnungen dauerhaft aus · Ausfälle werden gemeldet",
+      all: "Alle Warnungen für dieses Gerät dauerhaft aus",
+    }[row.notification_mode]);
+    const choices = [
+      ["weak", "Signalwarnungen ausschalten"],
+      ["all", "Dieses Gerät dauerhaft stummschalten"],
+      ["on", "Alle Warnungen wieder aktivieren"],
+    ];
+    for (const [mode, title] of choices) {
+      if (mode === row.notification_mode || (muted && mode !== "on")) continue;
+      const button = add(block, "button", title);
+      button.onclick = async () => {
+        if (mode === "all" && !window.confirm(
+          row.name + " – auch Ausfälle und Wiederverbindungen für alle Empfänger dauerhaft stummschalten?"
+        )) return;
+        const buttons = block.querySelectorAll("button");
+        buttons.forEach(b => b.disabled = true);
+        try {
+          await this.h.callService("matter_network_monitor", "set_notifications",
+            {node_id: String(row.node_id), mode});
+          status.textContent = "Gespeichert · Anzeige wird aktualisiert";
+        } catch {
+          status.textContent = "Änderung fehlgeschlagen. Berechtigung und Integration prüfen.";
+          buttons.forEach(b => b.disabled = false);
+        }
+      };
+    }
+  }
   roomMap(card, rows, add, charge, color) {
     const m = this.map;
     const root = this.shadowRoot;
@@ -227,6 +261,7 @@ class MatterMonitorCard extends HTMLElement {
       if(!related.size && s.peer) add(focus,"small","Nachbar · "+s.peer);
       if(!related.size) add(focus,"small","Keine eindeutige Verbindung zu einem erfassten Router.");
       for(const cell of s.cells) add(focus,"small",cell.name+" · "+(cell.level==null?"–":cell.level+" %"));
+      this.notificationControls(focus,s,add);
       btn(focus,"Sensor & Verlauf",()=>this.dispatchEvent(new CustomEvent("hass-more-info",{
         bubbles:true,composed:true,detail:{entityId:this.config.nodes?.[s.node_id] || "sensor.matter_link_"+s.node_id}
       })));
@@ -397,6 +432,8 @@ class MatterMonitorCard extends HTMLElement {
     .charge em span{height:100%;display:block;background:var(--fill);border-radius:1px}
     .charge.low{color:#d54c36}
     .cellrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+    .notify-options{margin:10px 0;padding:10px;border-radius:12px;background:var(--wash)}
+    .notify-options button{border:1px solid var(--edge);margin:7px 5px 0 0;background:var(--card-background-color,#fff)}
     .total{margin:0 0 7px 4px}
     @container(min-width:680px){section{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @container(max-width:365px){header{padding:14px}header strong{font-size:23px}h2{font-size:17px}article small{font-size:11px}summary{gap:6px}.tools{grid-template-columns:1fr}button{padding:7px 9px}}
@@ -583,7 +620,7 @@ class MatterMonitorCard extends HTMLElement {
       this.draw();
     };
     tabs(
-      ["Alle", "Auffällig", "Offline", "Batterie", "Thread", "Router"],
+      ["Alle", "Auffällig", "Offline", "Batterie", "Thread", "Router", "Stumm"],
       "mode",
       (v) => v,
     );
@@ -592,6 +629,7 @@ class MatterMonitorCard extends HTMLElement {
     for (const r of rows) {
       if (
         (this.area && this.area !== (r.area || "Ohne Raum")) ||
+        (this.mode === "Stumm" && !["weak","all"].includes(r.notification_mode)) ||
         (this.mode === "Offline" && r.online) ||
         (this.mode === "Batterie" && !r.has && !r.cells.length) ||
         ![
@@ -646,7 +684,10 @@ class MatterMonitorCard extends HTMLElement {
       );
       if (r.rssi != null && r.online) add(level, "small", r.rssi + " dBm");
       if (!r.online) level.style.color = "#d84654";
+      if (r.notification_mode && r.notification_mode !== "on")
+        add(label, "small", r.notification_mode === "all" ? "Warnungen aus" : "Signalwarnungen aus");
       let sub = add(d, "aside");
+      this.notificationControls(sub, r, add);
       for (const cell of r.cells) {
         const line = add(sub, "div", null, "cellrow");
         add(line, "span", cell.name);

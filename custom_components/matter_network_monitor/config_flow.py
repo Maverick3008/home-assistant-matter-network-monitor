@@ -27,7 +27,27 @@ class Flow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class Options(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
+        entry = self.config_entry
+        monitor = entry.runtime_data
         if user_input is not None:
+            muted = dict(entry.data.get("muted", {}))
+            weak = set(user_input.pop("mute_weak", []))
+            all_alerts = set(user_input.pop("mute_all", []))
+            for node, identity in self.devices.items():
+                mode = "all" if node in all_alerts else "weak" if node in weak else "on"
+                if mode == self.initial[node]:
+                    continue
+                if mode == "on":
+                    muted.pop(identity, None)
+                else:
+                    muted[identity] = mode
+                monitor.history.get(node, {}).pop("action_token", None)
+            if muted != entry.data.get("muted", {}):
+                self.hass.config_entries.async_update_entry(
+                    entry, data={**entry.data, "muted": muted}
+                )
+                await monitor.store.async_save(monitor.history)
+                await monitor.async_request_refresh()
             return self.async_create_entry(title="", data=user_input)
         cfg = DEFAULT | dict(self.config_entry.options)
         schema = {
@@ -59,5 +79,22 @@ class Options(config_entries.OptionsFlowWithReload):
                     multiple=True,
                     mode=selector.SelectSelectorMode.LIST,
                 )
+            )
+        self.devices = dict(monitor.identities)
+        self.initial = {
+            node: entry.data.get("muted", {}).get(identity, "on")
+            for node, identity in self.devices.items()
+        }
+        devices = [
+            {
+                "value": node,
+                "label": f"{row['name']} · {row.get('area') or '–'} (#{node})",
+            }
+            for node, row in monitor.data["rows"].items()
+        ]
+        for key, mode in (("mute_weak", "weak"), ("mute_all", "all")):
+            selected = [i for i, current in self.initial.items() if current == mode]
+            schema[vol.Optional(key, default=selected)] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=devices, multiple=True)
             )
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))

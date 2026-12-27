@@ -24,6 +24,8 @@
           "load": "Children per visible neighbor",
           "notices": "Home Assistant notifications",
           "recovery": "Notify when back online",
+          "mute_weak": "Permanently mute signal warnings only (all recipients)",
+          "mute_all": "Permanently mute all device alerts (takes priority)",
           "push": "Push recipients (select multiple)"
         }
       }

@@ -100,6 +100,8 @@ def analyze(devices, graph, history, now, start, options):
 
     rows = {}
     messages = []
+    weak_alerts = {}
+    muted = options.get("muted", {})
     tips = []
     children = Counter()
     for i, d in devices.items():
@@ -156,16 +158,20 @@ def analyze(devices, graph, history, now, start, options):
         for key in ("moves", "fail"):
             h[key] = [t for t in h.get(key, []) if now - DAY < t <= now]
         unstable = len(h["fail"]) >= cfg["repeats"]
+        mode = muted.get(i, "on")
         if ready:
             for key, active, title in (
                 ("down", down, "Offline"),
                 ("unstable", unstable, "Wiederholte Ausfälle"),
                 ("weak", weak, "Schwacher Thread-Link"),
             ):
-                if active and not h.get(key):
-                    messages.append(f"{title} · {location(i)}")
-                if key == "down" and online and h.get(key) and cfg["recovery"]:
-                    messages.append(f"Wieder online · {location(i)}")
+                if mode != "all" and not (key == "weak" and mode == "weak"):
+                    if active and not h.get(key):
+                        if key == "weak":
+                            weak_alerts[len(messages)] = i
+                        messages.append(f"{title} · {location(i)}")
+                    if key == "down" and online and h.get(key) and cfg["recovery"]:
+                        messages.append(f"Wieder online · {location(i)}")
                 if key != "down" or online or down:
                     h[key] = active
         if weak:
@@ -187,6 +193,7 @@ def analyze(devices, graph, history, now, start, options):
             )
         rows[i] = dict(
             node_id=i,
+            notification_mode=mode,
             **{key: val for key, val in d.items() if key != "_thread"},
             role=role,
             network=n.get("network_type"),
@@ -249,7 +256,7 @@ def analyze(devices, graph, history, now, start, options):
                     v["name"]
                     + " · Border Router fehlt in der Karte. Strom und mDNS prüfen."
                 )
-                if not v.get("sent"):
+                if not v.get("sent") and muted.get(k) != "all":
                     messages.append(tips[-1])
                 v["sent"] = True
             if now - v["since"] > DAY:
@@ -270,6 +277,7 @@ def analyze(devices, graph, history, now, start, options):
         "rows": rows,
         "tips": tips,
         "events": messages,
+        "weak_alerts": weak_alerts,
         "total": total,
         "offline": offline,
         "weak": weak_count,
@@ -343,3 +351,38 @@ def battery(attributes, online, bridge=False):
     known = "0" in sources or (not bridge and len(sources) == 1)
     percent = raw // 2 if online and type(raw) is int and 0 <= raw <= 200 else None
     return {"has_battery": known, "battery": percent}
+
+
+def notification_batches(result, history, token_factory):
+    """Keep regular events grouped and bind each weak warning to one node."""
+    regular = []
+    batches = []
+    for index, message in enumerate(result["events"]):
+        node = result["weak_alerts"].get(index)
+        if node is None:
+            regular.append(message)
+            continue
+        token = history[node]["action_token"] = token_factory()
+        actions = [
+            {"action": f"MNM_{mode}_{token}", "title": title}
+            for mode, title in (
+                ("weak", "Signalwarnungen dauerhaft aus"),
+                ("all", "Dieses Gerät dauerhaft stummschalten"),
+            )
+        ]
+        batches.append((message, actions))
+    if regular:
+        batches.insert(0, ("\n\n".join(regular), []))
+    return batches
+
+
+def match_action(action, history):
+    if not isinstance(action, str):
+        return None
+    prefix, _, token = action.rpartition("_")
+    if prefix not in ("MNM_weak", "MNM_all") or not token:
+        return None
+    for node, record in history.items():
+        if not node.startswith("_") and record.get("action_token") == token:
+            return node, prefix[4:]
+    return None
