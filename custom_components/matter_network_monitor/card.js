@@ -442,7 +442,7 @@ class MatterMonitorCard extends HTMLElement {
     const [main, ...nodes] = this.refs;
     let top = add(card, "header");
     const title = add(top, "div");
-    add(title, "h2", "Matter-Netz");
+    add(title, "h2", "Matter Network Monitor");
     if (!main || main.state === "unavailable") {
       add(
         card,
@@ -796,6 +796,6 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "matter-network-monitor"))
   window.customCards.push({
     type: "matter-network-monitor",
-    name: "Matter-Netz",
+    name: "Matter Network Monitor",
     description: "Geräte nach Raum, Signal und Erreichbarkeit durchsuchen.",
   });

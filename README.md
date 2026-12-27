@@ -1,19 +1,23 @@
-# Matter Network Monitor · 0.1.0b5
+# Matter Network Monitor · 1.0.0
 
-Lokale Beta für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
+Lokale Überwachung für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
 
-## Installation
+## Installation und Update
+
+**Marketplace / HACS** · Das [Repository](https://github.com/Maverick3008/home-assistant-matter-network-monitor) als benutzerdefinierte Integration hinzufügen, Version **v1.0.0** herunterladen und Home Assistant neu starten. Wer bereits eine Beta nutzt, behält den vorhandenen Integrationseintrag. Anschließend die bestehende Kartenressource auf `/matter-network-monitor/card.js?v=1.0.0` aktualisieren und die Seite neu laden. Das Modul nur einmal einbinden. Eine ältere lokale Kopie kann sonst weiterhin die alte Karte registrieren.
+
+**Seitenleiste** · Unter **Einstellungen → Dashboards** ein Dashboard mit dem Titel **Matter Network Monitor** erstellen oder umbenennen und in der Seitenleiste anzeigen. Bei bestehenden Dashboards kann der URL-Pfad unverändert bleiben. Die [Karte](#dashboard) in eine Ansicht einfügen.
+
+[Änderungen in Version 1.0.0](CHANGELOG.md)
+
+## Manuelle Installation und Einrichtung
 
 1. Für die manuelle Installation über **Code → Download ZIP** den Quellcode herunterladen und entpacken. Aus diesem oder dem Projektarchiv den Ordner `custom_components/matter_network_monitor` nach `/config/custom_components/matter_network_monitor` kopieren. Die Datei `manifest.json` muss direkt darin liegen. Andere Integrationsordner unverändert lassen.
 2. Home Assistant zu einem passenden Zeitpunkt neu starten. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **Matter Network Monitor** suchen und bestätigen.
 3. Unter **Konfigurieren** die Zeitgrenzen festlegen. Benachrichtigungen in Home Assistant sind aktiv. Für Push ein oder mehrere Companion-Geräte anklicken. Zum Abschalten die Auswahl leeren. Der bisherige Empfänger bleibt beim Update ausgewählt. Alle Ziele werden unabhängig voneinander benachrichtigt. Bei leerer Liste zuerst die App mit Home Assistant verbinden und prüfen, ob eine Aktion `notify.mobile_app_…` angeboten wird.
 4. Zum Entfernen den Eintrag unter Geräte & Dienste löschen, Karte und Ressource entfernen, dann den kopierten Unterordner löschen und neu starten. Der Eintrag löscht seinen eigenen Verlauf. Die Aufbewahrung im Recorder hängt von dessen Einstellungen ab.
 
-Für HACS dieses Repository unter **Benutzerdefinierte Repositories** als **Integration** hinzufügen und bei Bedarf die Vorabversion auswählen. Nach dem Download mit Schritt 2 fortfahren.
-
-`https://github.com/Maverick3008/home-assistant-matter-network-monitor`
-
-## Warnungen pro Gerät ab Beta 5
+## Warnungen pro Gerät
 
 Eine bestätigte schwache Verbindung löst pro Gerät eine eigene Push-Nachricht aus. Auf dem iPhone die Nachricht gedrückt halten, auf Android die Benachrichtigung aufklappen. Die Auswahl gilt dauerhaft für alle Empfänger und für Meldungen in Home Assistant.
 
@@ -25,7 +29,7 @@ Eine bestätigte schwache Verbindung löst pro Gerät eine eigene Push-Nachricht
 
 Der Monitor speichert die Auswahl im Integrationseintrag. Neustarts und Namensänderungen behalten sie bei. Die Netzwerkanalyse, Optimierungstipps, andere Automationen und Warnungen zum Gesamtnetz laufen weiter. Beim Update Home Assistant neu starten und das Kartenmodul aktualisieren.
 
-## Raumkarte ab Beta 4
+## Raumkarte
 
 In der Karte **Raumkarte** öffnen oder mit `view: map` direkt dort starten. Etagen und Räume folgen dem Home-Assistant-Geräteregister. **Anordnen** aktiviert den Ziehgriff, die Pfeile und die volle Zeilenbreite. Änderungen bleiben pro Browser und Benutzer lokal gespeichert. Die Karte ist schematisch. Plus und Minus ändern die Darstellungsgröße.
 
@@ -35,17 +39,22 @@ In der Karte **Raumkarte** öffnen oder mit `view: map` direkt dort starten. Eta
 - **Wechsel** zeigt Änderungen des erkannten Nachbarn in den letzten 24 Stunden. Auch eine geänderte Sichtbarkeit kann den Zähler beeinflussen. Bei Bridges gilt der niedrigste bekannte Batteriestand. Einzelwerte stehen in den Details.
 - Beim Update Integration neu starten bzw. Home Assistant neu starten und das Kartenmodul aktualisieren. Mit Beta 3 sind nur vorläufige Vergleiche über eindeutige Namen möglich.
 
-## Batterie und Push ab Beta 3
+## Batterie und Push
 
 Die Karte zeigt gemeldete Batteriestände in Prozent. Der Filter **Batterie** sortiert niedrige Werte nach oben. Bis einschließlich 20 % erscheint eine farbige Markierung. Das ist eine Anzeige ohne zusätzliche Push-Warnung. Fehlende Messungen erscheinen als unbekannt. Batterien hinter einer Bridge stehen in deren Details, sofern Home Assistant die jeweiligen Matter-Batteriesensoren bereitstellt. Bei einem Kartenupdate den Versionsparameter der Modul-URL aktualisieren.
 
-## Gerätenamen ab Beta 2
+## Gerätenamen
 
 Der Verbindungsstatus trägt den Gerätenamen mit dem Zusatz „Matter-Verbindung“. Bei gleichen Namen unterscheidet der Raum die Geräte, bei Bedarf die Knotennummer. Die bisherigen Entitäts-IDs bleiben erhalten. Eigene Anzeigenamen in Home Assistant haben Vorrang.
 
 ## Dashboard
 
-Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=0.1.0b5` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
+Die Bilder zeigen die Übersicht auf Tablet und Smartphone mit Beispieldaten aus der Beta. Ab 1.0.0 trägt die Karte den Titel **Matter Network Monitor**.
+
+<img src="docs/Matter-Netz-Tablet.png" alt="Übersicht und Signalstärken auf dem Tablet" width="65%"> <img src="docs/Matter-Netz-Handy.png" alt="Gerätedetails auf dem Smartphone" width="31%">
+
+
+Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=1.0.0` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
 
 ```yaml
 type: custom:matter-network-monitor
