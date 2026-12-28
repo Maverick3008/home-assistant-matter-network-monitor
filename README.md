@@ -29,6 +29,16 @@ Eine bestätigte schwache Verbindung löst pro Gerät eine eigene Push-Nachricht
 
 Der Monitor speichert die Auswahl im Integrationseintrag. Neustarts und Namensänderungen behalten sie bei. Die Netzwerkanalyse, Optimierungstipps, andere Automationen und Warnungen zum Gesamtnetz laufen weiter. Beim Update Home Assistant neu starten und das Kartenmodul aktualisieren.
 
+## Netzgraph im Entwicklungsstand
+
+Die Dashboard-Karte auf `main` enthält zusätzlich den Reiter **Netzgraph**. Mit `view: graph` startet sie in dieser Ansicht. Die veröffentlichte Version 1.0.0 enthält noch die bisherige Karte.
+
+Räume bilden farbige Blasen. Ein Kräfteverfahren zieht verbundene Räume zusammen und hält die Geräte in ihrer jeweiligen Blase. Die Positionen sind schematisch. Abstand und Linienlänge sind keine Messwerte. Geräte ohne Raum bleiben separat sichtbar.
+
+- Auf einen Raum tippen oder einen Raum auswählen, um ihn zu vergrößern. Mit zwei Fingern zoomen, mit einem Finger verschieben. **Einpassen** zeigt wieder das ganze Netz.
+- Blaue Quadrate stehen für Router. Ein rotes Kreuz bedeutet offline. Farben der Funklinks zeigen die gemeldete Qualität von Grün bis Rot, Grau steht für unbekannt.
+- Durchgezogene Linien zeigen gemeldete, gestrichelte vermutete Zuordnungen. Gepunktete Nachbarschaften erscheinen bei Auswahl eines Geräts oder über **Alle Funklinks**. Linien setzen zwei erreichbare Geräte mit zuordenbaren IDs voraus. Externe Nachbarn stehen im Detailbereich. Die Darstellung zeigt keine vollständigen Paketwege.
+
 ## Raumkarte
 
 In der Karte **Raumkarte** öffnen oder mit `view: map` direkt dort starten. Etagen und Räume folgen dem Home-Assistant-Geräteregister. **Anordnen** aktiviert den Ziehgriff, die Pfeile und die volle Zeilenbreite. Änderungen bleiben pro Browser und Benutzer lokal gespeichert. Die Karte ist schematisch. Plus und Minus ändern die Darstellungsgröße.

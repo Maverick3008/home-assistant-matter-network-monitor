@@ -9,7 +9,8 @@ class MatterMonitorCard extends HTMLElement {
   }
   setConfig(config) {
     this.config = config;
-    this.view = config.view === "map" ? "Raumkarte" : "Übersicht";
+    this.graph = {all:false, id:null, camera:null};
+    this.view = config.view === "graph" ? "Netzgraph" : config.view === "map" ? "Raumkarte" : "Übersicht";
     this.map = {filter:"Alle", floor:"", zoom:0};
     this.area = config.area || "";
     this.refs = [];
@@ -86,6 +87,337 @@ class MatterMonitorCard extends HTMLElement {
         }
       };
     }
+  }
+  // Solve the spring network in two stages. Rooms collide as circles, then
+  // devices settle inside their own room with a pull toward linked neighbors.
+  graphLayout(rows, portrait=false) {
+    const rooms = new Map(), nodes = new Map(), edges = new Map();
+    const isRouter = r => ["router", "leader"].includes(r.role);
+    for (const r of [...rows].sort((a,b) => Number(a.node_id)-Number(b.node_id))) {
+      const id = String(r.node_id);
+      const key = JSON.stringify([r.floor, r.area]);
+      if (!rooms.has(key)) rooms.set(key, {
+        key, name:r.area || "Ohne Raum", floor:r.floor, members:[], links:new Set()
+      });
+      const room = rooms.get(key);
+      const n = {id, room, r, router:isRouter(r), links:[], radius:36};
+      room.members.push(n);
+      nodes.set(id,n);
+    }
+    for (const n of nodes.values()) {
+      if (!n.r.online) continue;
+      for (const link of n.r.links || []) {
+        const to = nodes.get(String(link.node_id));
+        if (!to?.r.online || to === n) continue;
+        const key = [n.id,to.id].sort().join("/");
+        const primary = String(n.r.peer_id) === to.id;
+        if (!edges.has(key) || primary)
+          edges.set(key,{from:n,to,link,primary,reported:primary && n.r.peer_reported});
+      }
+    }
+    for (const e of edges.values()) {
+      const {from:a,to:b} = e;
+      a.links.push(b);
+      b.links.push(a);
+      if (a.room !== b.room && e.primary) {
+        a.room.links.add(b.room);
+        b.room.links.add(a.room);
+      }
+    }
+    const groups = [...rooms.values()].sort((a,b)=>b.members.length-a.members.length);
+    function seed(list,scale) {
+      list.forEach((v,i)=>{
+        const angle=i*2.39996, d=Math.sqrt(i)*scale;
+        v.x=Math.cos(angle)*d;
+        v.y=Math.sin(angle)*d;
+      });
+    }
+    function separate(list,aspect,gap) {
+      for (let i=0;i<list.length;i++) {
+        const a=list[i];
+        for(let j=0;j<i;j++) {
+          const b=list[j], x=(a.x-b.x)/aspect, y=a.y-b.y;
+          const d=Math.hypot(x,y) || 0.001;
+          const push=(a.radius+b.radius+gap-d)/(2*d);
+          if(push<=0) continue;
+          a.x+=x*push*aspect; a.y+=y*push;
+          b.x-=x*push*aspect; b.y-=y*push;
+        }
+      }
+    }
+    seed(groups,185);
+    for(const g of groups) {
+      g.x*=1.35;
+      g.y*=.77;
+      g.radius=Math.max(83, 50*Math.sqrt(g.members.length)+31, Math.min(140,5*g.name.length+32));
+      seed(g.members,46);
+    }
+    for(let i=0;i<150;i++) {
+      const cooling=(1-i/150)**2;
+      for(const g of groups) {
+        g.x*=1-.016*cooling;
+        g.y*=1-.034*cooling;
+        for(const other of g.links) {
+          const d=Math.hypot(other.x-g.x,other.y-g.y) || 1;
+          const pull=Math.max(0,1-(g.radius+other.radius+24)/d)*.048*cooling;
+          g.x+=(other.x-g.x)*pull; g.y+=(other.y-g.y)*pull;
+        }
+      }
+      separate(groups,1,16);
+    }
+    if (portrait) for (const g of groups) [g.x,g.y]=[g.y,g.x];
+    for(const g of groups) {
+      for(let i=0;i<100;i++) {
+        const cooling=(1-i/100)**2;
+        for(const n of g.members) {
+          n.x*=1-.065*cooling; n.y*=1-.065*cooling;
+          for(const other of n.links) {
+            const x=other.room===g ? other.x-n.x : other.room.x-g.x;
+            const y=other.room===g ? other.y-n.y : other.room.y-g.y;
+            const force=cooling*1.6/(Math.hypot(x,y)||1)/Math.sqrt(n.links.length);
+            n.x+=x*force; n.y+=y*force;
+          }
+          const limit=g.radius-49;
+          const factor=Math.min(1,limit/(Math.hypot(n.x,n.y)||1));
+          n.x*=factor; n.y*=factor;
+        }
+        separate(g.members,1,1);
+      }
+      for(const n of g.members) {
+        n.x+=g.x; n.y+=g.y+7;
+      }
+    }
+    return {groups,nodes,edges:[...edges.values()]};
+  }
+
+  drawGraph(card,rows,add,color) {
+    const state=this.graph;
+    if(!rows.length) { add(card,"small","Keine Geräte verfügbar"); return; }
+
+    const root=this.shadowRoot;
+    const signal=r=>r.online ? color(r.quality) : "#dc475b";
+    const paint=(parent,tag,attrs={},text)=>{
+      const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+      for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+      if(text!=null) el.textContent=text;
+      parent.append(el);
+      return el;
+    };
+    add(root,"style",`
+      .networkBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}
+      .networkBar select{flex:1;min-width:130px;width:0}
+      .networkBar button{min-height:36px}
+      .network{display:block;width:100%;height:clamp(390px,63vh,780px);border:1px solid var(--edge);
+        border-radius:18px;box-sizing:border-box;touch-action:none;user-select:none;cursor:grab;
+        background:radial-gradient(circle,#8ca4ad29 1px,transparent 1.2px) 0 0/18px 18px,var(--wash)}
+      .network text{pointer-events:none;fill:var(--primary-text-color,#193649);font-family:system-ui}
+      .network [role=button]{cursor:pointer;outline:none}
+      .network [role=button]:focus-visible .surface{stroke:#199988;stroke-width:4}
+      .graphInfo{padding:12px;margin:9px 0;border:1px solid var(--edge);border-radius:14px;overflow-wrap:anywhere}
+      .graphInfo .line{flex-wrap:wrap;justify-content:space-between}
+      .graphInfo button{margin:4px 4px 0 0}
+      .graphKey{display:flex;flex-wrap:wrap;gap:6px 15px;margin-top:8px;align-items:center}
+      .graphKey span{display:inline-flex;align-items:center;gap:5px}
+      .graphKey em{width:21px;border-top:2px solid #248f82}
+      .graphKey .likely{border-top-style:dashed}
+      .graphKey .neighbor{border-top:2px dotted #8899a6}
+    `);
+    const bar=add(card,"div",null,"networkBar");
+    const button=(parent,title,fn,active=false)=>{
+      const b=add(parent,"button",title,active?"active":"");
+      b.onclick=fn;
+      return b;
+    };
+    const picker=add(bar,"select");
+    picker.setAttribute("aria-label","Raum vergrößern");
+    add(picker,"option","Alle Räume").value="";
+    const view=add(card,"div");
+    const svg=paint(view,"svg",{class:"network",role:"group","aria-label":"Thread-Netz mit Raumblasen"});
+    const world=paint(svg,"g");
+    const width=svg.clientWidth||Math.max(290,card.clientWidth-48), height=svg.clientHeight||570;
+    const {groups,nodes,edges}=this.graphLayout(rows,width<height);
+    const selected=nodes.get(state.id);
+    if(!selected) state.id=null;
+    if(state.size!==width+"/"+height) {
+      state.size=width+"/"+height;
+      state.camera=null;
+    }
+    if(typeof ResizeObserver!=="undefined") {
+      this.graphObserver=new ResizeObserver(()=>{
+        if(svg.isConnected && svg.clientWidth && svg.clientHeight &&
+           (svg.clientWidth!==width || svg.clientHeight!==height)) this.draw();
+      });
+      this.graphObserver.observe(svg);
+    }
+    for(const g of [...groups].sort((a,b)=>a.name.localeCompare(b.name,"de")))
+      add(picker,"option",[g.name,g.floor].filter(Boolean).join(" · ")).value=g.key;
+    svg.setAttribute("viewBox","0 0 "+width+" "+height);
+    const bounds=(arr,axis,side)=>Math[side===1?"max":"min"](...arr.map(g=>g[axis]+side*(g.radius+13)));
+    const fit=(arr)=>{
+      const x=bounds(arr,"x",-1), y=bounds(arr,"y",-1);
+      const w=bounds(arr,"x",1)-x, h=bounds(arr,"y",1)-y;
+      return {x:x+w/2,y:y+h/2,k:Math.min(width/w,height/h)};
+    };
+    const base=fit(groups);
+    const camera=state.camera ||= {...base};
+    const labels=[], headings=[];
+    function render() {
+      world.setAttribute("transform",`translate(${width/2} ${height/2}) scale(${camera.k}) translate(${-camera.x} ${-camera.y})`);
+      for(const [title,g] of headings) {
+        const scale=Math.min(1.75,Math.max(1,.70/camera.k));
+        title.setAttribute("transform",`translate(${g.x} ${g.y-g.radius+10}) scale(${scale})`);
+      }
+      for(const label of labels) label.setAttribute("visibility",camera.k<.62?"hidden":"visible");
+    }
+    function focus(g) {
+      Object.assign(camera,g?fit([g]):base);
+      picker.value=g?.key||"";
+      render();
+    }
+    function zoom(factor,x=width/2,y=height/2) {
+      const k=Math.max(base.k*.65,Math.min(Math.max(6,base.k),camera.k*factor));
+      camera.x+=(x-width/2)*(1/camera.k-1/k);
+      camera.y+=(y-height/2)*(1/camera.k-1/k);
+      camera.k=k;
+      render();
+    }
+    picker.onchange=()=>focus(groups.find(g=>g.key===picker.value));
+    button(bar,"Alle Funklinks",()=>{state.all=!state.all;this.draw()},state.all);
+    button(bar,"−",()=>zoom(.76)).title="Verkleinern";
+    button(bar,"+",()=>zoom(1.32)).title="Vergrößern";
+    button(bar,"Einpassen",()=>{state.camera=null;state.id=null;this.draw()});
+    const choose=n=>{
+      state.id=state.id===n.id?null:n.id;
+      this.draw();
+      if(state.id) root.querySelector(".graphInfo")?.scrollIntoView({block:"nearest"});
+    };
+    const interactive=(el,name,fn)=>{
+      el.setAttribute("role","button"); el.setAttribute("tabindex","0");
+      el.setAttribute("aria-label",name);
+      el.onclick=e=>{if(!moved || e.detail===0) fn()};
+      el.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();fn()}};
+    };
+    const colors=["#169d91","#5281d0","#996aca","#ca8840","#398eaf","#ba638e"];
+    groups.forEach((g,i)=>{
+      const hue=colors[i%colors.length];
+      const circle=paint(world,"circle",{class:"surface",cx:g.x,cy:g.y,r:g.radius,
+        fill:hue,"fill-opacity":.095,stroke:hue,"stroke-opacity":.54,"stroke-width":1.6});
+      interactive(circle,g.name,()=>focus(g));
+    });
+    const endpoints=new Set();
+    for(const {from:a,to:b,link,primary,reported} of edges) {
+      const direct=selected===a || selected===b;
+      if(!primary && !state.all && !direct) continue;
+      if(direct) { endpoints.add(a); endpoints.add(b); }
+      paint(world,"line",{x1:a.x,y1:a.y,x2:b.x,y2:b.y,
+        stroke:color(link.quality),"stroke-width":direct?3.5:primary?2.4:1.6,
+        "stroke-linecap":"round","stroke-dasharray":reported?"none":primary?"7 5":"1 6",
+        opacity:selected && !direct ? .09 : direct ? .98 : primary ? .84 : .42,"pointer-events":"none"});
+    }
+    const short=(str,max)=>str.length<=max?str:str.slice(0,max-1)+"…";
+    for(const g of groups) {
+      const title=paint(world,"g",{transform:`translate(${g.x} ${g.y-g.radius+9})`});
+      headings.push([title,g]);
+      const name=short(g.name,23), w=Math.min(g.radius*1.85,Math.max(92,name.length*8.6+36));
+      paint(title,"rect",{class:"surface",x:-w/2,y:-14,width:w,height:28,rx:14,
+        fill:"var(--card-background-color,#fff)",stroke:"var(--divider-color,#d7e3eb)"});
+      paint(title,"text",{"text-anchor":"middle",y:5,"font-weight":650,"font-size":14},name+" · "+g.members.length);
+      interactive(title,g.name+" vergrößern",()=>focus(g));
+    }
+    for(const n of nodes.values()) {
+      const r=n.r, chosen=n===selected;
+      const el=paint(world,"g",{transform:`translate(${n.x} ${n.y})`,
+        opacity:selected && !chosen && !endpoints.has(n) ? .36 : 1});
+      paint(el,"title",{},r.name+" · "+n.room.name+(r.rssi!=null?" · "+r.rssi+" dBm":""));
+      paint(el,"circle",{r:30,fill:"transparent"});
+      const fill=n.router?"#3878c9":signal(r);
+      if(chosen) paint(el,"circle",{r:25,fill:"none",stroke:"#158e87","stroke-width":3});
+      paint(el,n.router?"rect":"circle",{class:"surface",...(n.router?
+        {x:-17,y:-17,width:34,height:34,rx:10}:{r:15}),
+        fill:r.online?fill:"#dc475b",stroke:"var(--card-background-color,#fff)","stroke-width":2.5});
+      paint(el,"path",{d:!r.online?"M-5 -5L5 5M5 -5L-5 5":n.router?
+        "M-9 -3Q0 -11 9 -3M-5 1Q0 -3 5 1M-1 5H1":"M-5 3V5M0 -1V5M5 -5V5",
+        stroke:"#fff","stroke-width":2.5,fill:"none","stroke-linecap":"round"});
+      const label=paint(el,"g");
+      labels.push(label);
+      const words=r.name.replace(/ Matter$/i,"").split(" ").filter(word=>word!==n.room.name).join(" ").trim()||r.name;
+      const text=words.length>11 ? words.slice(0,5)+"…"+words.slice(-4) : words;
+      paint(label,"text",{"text-anchor":"middle",y:33,"font-size":11,"font-weight":600,
+        "paint-order":"stroke",stroke:"var(--card-background-color,#fff)","stroke-width":3},text);
+      interactive(el,r.name+" · "+n.room.name,()=>choose(n));
+    }
+    const points=new Map();
+    let moved=false,start;
+    function point(e) {
+      const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      return {x:p.x,y:p.y};
+    }
+    function center() {
+      const [a,b]=points.values();
+      return b ? {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)} : a;
+    }
+    svg.onpointerdown=e=>{
+      if(!points.size) moved=false;
+      points.set(e.pointerId,point(e));
+      start=center();
+      this.dragging=true;
+      e.target.setPointerCapture(e.pointerId);
+    };
+    svg.onpointermove=e=>{
+      if(!points.has(e.pointerId)) return;
+      points.set(e.pointerId,point(e));
+      const p=center(), dx=p.x-start.x,dy=p.y-start.y;
+      if(!moved && points.size===1 && Math.hypot(dx,dy)<4) return;
+      moved=true;
+      camera.x-=dx/camera.k; camera.y-=dy/camera.k;
+      if(p.d && start.d) zoom(p.d/start.d,p.x,p.y);
+      start=p; picker.value=""; render();
+    };
+    svg.onpointerup=svg.onpointercancel=svg.onlostpointercapture=e=>{
+      points.delete(e.pointerId);
+      start=center();
+      this.dragging=points.size>0;
+    };
+    svg.addEventListener("wheel",e=>{
+      if(!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const p=point(e);
+      zoom(Math.exp(-e.deltaY*.004),p.x,p.y);
+    },{passive:false});
+    render();
+    const legend=add(card,"small",null,"graphKey");
+    for(const [name,cls] of [["Gemeldet",""],["Vermutet","likely"],["Nachbar","neighbor"]]){
+      const item=add(legend,"span");add(item,"em",null,cls);add(item,"span",name);
+    }
+    add(legend,"span","Blaues Quadrat · Router");
+    add(legend,"span","Grün → Rot · stark bis kritisch");
+    add(legend,"span","Grau · unbekannt");
+    add(legend,"span","Rotes Kreuz · offline");
+    const panel=add(card,"div",null,"graphInfo");
+    if(!selected){
+      add(panel,"small","Raum antippen zum Vergrößern. Gerät antippen für Nachbarn und Messwerte. Mit zwei Fingern zoomen.");
+      add(panel,"small","Schematische Anordnung. Abstände zeigen keine Entfernungen. Linien erfordern zwei bekannte Geräte.");
+      return;
+    }
+    const r=selected.r, top=add(panel,"div",null,"line");
+    add(top,"bdi",r.name);
+    button(top,"Schließen",()=>choose(selected));
+    add(panel,"small",[r.floor,r.area,r.online?(selected.router?"Router":"Online"):"Offline",
+      r.online && r.rssi!=null?r.rssi+" dBm":"",r.lowest<=100?r.lowest+" % Batterie":""].filter(Boolean).join(" · "));
+    if(r.peer) add(panel,"div",(r.peer_reported?"Gemeldet · ":"Vermutet · ")+r.peer);
+    if(!selected.links.length) add(panel,"small","Kein zuordenbarer Funklink zwischen erfassten Geräten.");
+    for(const other of selected.links) {
+      const link=edges.find(e=>(e.from===selected && e.to===other) ||
+        (e.to===selected && e.from===other)).link;
+      button(panel,other.r.name+(link.rssi==null?"":" · "+link.rssi+" dBm"),
+        ()=>{focus(other.room);choose(other)});
+    }
+    for(const link of r.links||[]) if(link.node_id==null) add(panel,"small","Externer Nachbar · "+link.name);
+    button(panel,"In Raumkarte öffnen",()=>{
+      this.map.selected=selected.id;
+      Object.assign(this.map,{filter:"Alle",floor:"",room:null,edit:false});
+      this.view="Raumkarte";this.draw();
+    });
   }
   roomMap(card, rows, add, charge, color) {
     const m = this.map;
@@ -354,6 +686,8 @@ class MatterMonitorCard extends HTMLElement {
     if(!visible) add(card,"p","Keine passenden Geräte");
   }
   draw() {
+    this.graphObserver?.disconnect();
+    this.graphObserver=null;
     const root = this.shadowRoot;
     const input =
       root.activeElement?.type === "search" ? root.activeElement : null;
@@ -551,7 +885,11 @@ class MatterMonitorCard extends HTMLElement {
             ? a.lowest - b.lowest
             : rank(a) - rank(b)) || a.name.localeCompare(b.name),
       );
-    tabs(["Übersicht","Raumkarte"], "view", v=>v);
+    tabs(["Übersicht","Raumkarte","Netzgraph"], "view", v=>v);
+    if (this.view === "Netzgraph") {
+      this.drawGraph(card,rows,add,color);
+      return;
+    }
     if (this.view === "Raumkarte") {
       this.roomMap(card, rows, add, charge, color);
       return;
