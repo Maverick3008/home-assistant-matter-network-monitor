@@ -1,14 +1,14 @@
-# Matter Network Monitor · 1.0.0
+# Matter Network Monitor · 1.1.0
 
 Lokale Überwachung für Home Assistant ab 2026.12 mit geladener Matter-Integration. Die Karte benötigt einen Matter-Server mit Schema 13 oder höher. Ohne Karte bleibt die Überwachung der Erreichbarkeit aktiv. Die Oberfläche zur Einrichtung ist deutsch und englisch, Meldungen und Karte sind deutsch.
 
 ## Installation und Update
 
-**Marketplace / HACS** · Das [Repository](https://github.com/Maverick3008/home-assistant-matter-network-monitor) als benutzerdefinierte Integration hinzufügen, Version **v1.0.0** herunterladen und Home Assistant neu starten. Wer bereits eine Beta nutzt, behält den vorhandenen Integrationseintrag. Anschließend die bestehende Kartenressource auf `/matter-network-monitor/card.js?v=1.0.0` aktualisieren und die Seite neu laden. Das Modul nur einmal einbinden. Eine ältere lokale Kopie kann sonst weiterhin die alte Karte registrieren.
+**Marketplace / HACS** · Das [Repository](https://github.com/Maverick3008/home-assistant-matter-network-monitor) als benutzerdefinierte Integration hinzufügen, Version **v1.1.0** herunterladen und Home Assistant neu starten. Wer bereits eine Beta nutzt, behält den vorhandenen Integrationseintrag. Anschließend die bestehende Kartenressource auf `/matter-network-monitor/card.js?v=1.1.0` aktualisieren und die Seite neu laden. Das Modul nur einmal einbinden. Eine ältere lokale Kopie kann sonst weiterhin die alte Karte registrieren.
 
 **Seitenleiste** · Unter **Einstellungen → Dashboards** ein Dashboard mit dem Titel **Matter Network Monitor** erstellen oder umbenennen und in der Seitenleiste anzeigen. Bei bestehenden Dashboards kann der URL-Pfad unverändert bleiben. Die [Karte](#dashboard) in eine Ansicht einfügen.
 
-[Änderungen in Version 1.0.0](CHANGELOG.md)
+[Änderungen in Version 1.1.0](CHANGELOG.md)
 
 ## Manuelle Installation und Einrichtung
 
@@ -31,7 +31,7 @@ Der Monitor speichert die Auswahl im Integrationseintrag. Neustarts und Namensä
 
 ## Netzgraph im Entwicklungsstand
 
-Die Dashboard-Karte auf `main` enthält zusätzlich den Reiter **Netzgraph**. Mit `view: graph` startet sie in dieser Ansicht. Die veröffentlichte Version 1.0.0 enthält noch die bisherige Karte.
+Ab Version 1.1.0 enthält die Dashboard-Karte den Reiter **Netzgraph**. Mit `view: graph` startet sie in dieser Ansicht.
 
 Räume bilden farbige Blasen. Ein Kräfteverfahren zieht verbundene Räume zusammen und hält die Geräte in ihrer jeweiligen Blase. Die Positionen sind schematisch. Abstand und Linienlänge sind keine Messwerte. Geräte ohne Raum bleiben separat sichtbar.
 
@@ -64,7 +64,7 @@ Die Bilder zeigen die Übersicht auf Tablet und Smartphone mit Beispieldaten aus
 <img src="docs/Matter-Netz-Tablet.png" alt="Übersicht und Signalstärken auf dem Tablet" width="65%"> <img src="docs/Matter-Netz-Handy.png" alt="Gerätedetails auf dem Smartphone" width="31%">
 
 
-Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=1.0.0` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
+Den erweiterten Modus im Profil aktivieren. Unter **Einstellungen → Dashboards → ⋮ → Ressourcen** die URL `/matter-network-monitor/card.js?v=1.1.0` als JavaScript-Modul hinzufügen. Browser neu laden und im Dashboard eine manuelle Karte einfügen.
 
 ```yaml
 type: custom:matter-network-monitor

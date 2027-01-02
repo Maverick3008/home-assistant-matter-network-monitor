@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.1.0 · 2. Januar 2027
+
+- Die Dashboard-Karte zeigt den Netzgraphen. Mit `view: graph` öffnet sie direkt diese Ansicht.
+- Die Aktion `matter_network_monitor.set_notifications` beschreibt die Geräte-ID und die drei Benachrichtigungsmodi im Aktionseditor.
+- Das Installationsarchiv enthält die Dienstbeschreibung.
+
 ## 1.0.0 · 27. Dezember 2026
 
 Erste stabile Veröffentlichung. Enthält alle Änderungen bis einschließlich 0.1.0b5.
