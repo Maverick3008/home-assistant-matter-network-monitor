@@ -1,0 +1,19 @@
+set_notifications:
+  name: Benachrichtigungen einstellen
+  description: Ändert die Benachrichtigungen für ein Matter-Gerät.
+  fields:
+    node_id:
+      name: Node-ID
+      description: Kennung des Geräts im Matter Network Monitor.
+      required: true
+      selector:
+        text: {}
+    mode:
+      name: Benachrichtigungsmodus
+      required: true
+      selector:
+        select:
+          options:
+            - "on"
+            - "weak"
+            - "all"
